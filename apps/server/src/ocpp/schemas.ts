@@ -102,8 +102,8 @@ const CODE_BY_KEYWORD: Partial<Record<string, OcppErrorCode>> = {
   // Right shape, wrong data type.
   type: 'TypeConstraintViolation',
   // Right type, wrong number of them.
-  minItems: 'OccurenceConstraintViolation',
-  maxItems: 'OccurenceConstraintViolation',
+  minItems: 'OccurrenceConstraintViolation',
+  maxItems: 'OccurrenceConstraintViolation',
   // Right type and cardinality, value not allowed.
   enum: 'PropertyConstraintViolation',
   maxLength: 'PropertyConstraintViolation',

@@ -1,8 +1,10 @@
 /**
- * The ten RPC error codes of OCPP-J 1.6 (§4.3 of the OCPP-J specification).
+ * The ten RPC error codes of OCPP-J 1.6, Table 7 of the OCPP-J specification.
  *
- * `OccurenceConstraintViolation` is misspelled in the specification itself.
- * The misspelling is what goes on the wire, so it is kept verbatim.
+ * Spelled exactly as they go on the wire. `OccurrenceConstraintViolation` has
+ * two r's — some implementations and a lot of folklore use `Occurence...`, but
+ * every occurrence in the 1.6 and 2.x specifications uses the correct spelling,
+ * and so does the reference simulator we test against.
  */
 export const OCPP_ERROR_CODES = [
   'NotImplemented',
@@ -12,7 +14,7 @@ export const OCPP_ERROR_CODES = [
   'SecurityError',
   'FormationViolation',
   'PropertyConstraintViolation',
-  'OccurenceConstraintViolation',
+  'OccurrenceConstraintViolation',
   'TypeConstraintViolation',
   'GenericError',
 ] as const

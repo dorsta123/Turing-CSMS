@@ -188,12 +188,12 @@ describe('error codes', () => {
     expect(error.code).toBe('PropertyConstraintViolation')
   })
 
-  it('reports OccurenceConstraintViolation for a too-short array', () => {
+  it('reports OccurrenceConstraintViolation for a too-short array', () => {
     const error = expectRejected('GetInstalledCertificateIds', 'conf', {
       status: 'Accepted',
       certificateHashData: [],
     })
-    expect(error.code).toBe('OccurenceConstraintViolation')
+    expect(error.code).toBe('OccurrenceConstraintViolation')
   })
 
   it('only ever uses codes from the OCPP-J error set', () => {
