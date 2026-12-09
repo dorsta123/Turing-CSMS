@@ -1,0 +1,5 @@
+# The OCA OCPP schemas are redistributed verbatim under CC BY-ND 4.0.
+# Line-ending translation would change their bytes, so it is switched off for
+# them explicitly. core.autocrlf=true is common on Windows and would otherwise
+# hand a fresh clone CRLF copies of files that upstream publishes with LF.
+apps/server/src/ocpp/json-schemas/** -text
