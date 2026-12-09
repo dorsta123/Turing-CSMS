@@ -138,7 +138,7 @@ Node process, two apps, one shared package.
 | OCPP transport | **`ws`** (`noServer: true`) on its own listener |
 | OCPP wire validation | **Ajv** against the **official OCPP 1.6 JSON Schemas** |
 | Internal validation | **Zod** (API DTOs, events, config) |
-| Live push to UI | **SSE** (`EventSource`), not WebSocket |
+| Live push to UI | **SSE** (`EventSource`) — a second WebSocket is not needed here |
 | Database | **SQLite** in WAL mode via `better-sqlite3` |
 | Data layer | **Drizzle ORM** + `drizzle-kit` migrations |
 | Logging | **pino** (Fastify's native logger) |
@@ -553,7 +553,9 @@ charger failing validation constantly is a finding worth showing the operator.
 
 ## 7. Operator API
 
-REST for actions and CRUD, one WebSocket for live state.
+REST for actions and CRUD, one SSE stream for live state. No WebSocket here — the
+only WebSocket in the system is the OCPP listener on port 9000, which chargers
+connect to (§2). Operators never open one.
 
 ```
 # chargers
