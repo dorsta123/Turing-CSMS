@@ -2,13 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 
 import {
-  type Connection,
   DEFAULT_BASE_PATH,
+  MAX_IDENTITY_LENGTH,
+  parseConnectionPath,
+} from '../../../apps/server/src/ocpp/connection-path.js'
+import type { Connection } from '../../../apps/server/src/ocpp/connections.js'
+import {
   DEFAULT_PORT,
   type Listener,
-  MAX_IDENTITY_LENGTH,
   OCPP16_SUBPROTOCOL,
-  parseConnectionPath,
   startListener,
 } from '../../../apps/server/src/ocpp/listener.js'
 
