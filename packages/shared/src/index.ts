@@ -1,7 +1,11 @@
 /**
- * Shared between the server and the web app: OCPP schemas and action registry,
- * API DTOs, and the SSE event union.
+ * Shared between the server and the web app: the status vocabularies, the
+ * record shapes the API returns, and the request schemas it validates.
  *
- * Empty for now — the stack is set up, nothing is implemented.
+ * Consumed as a build (`dist`), not as source: the server emits plain ESM and
+ * Node cannot load TypeScript. Tests alias this package back to `src` so a
+ * change needs no rebuild — see vitest.config.ts.
  */
-export {}
+export * from './domain/statuses.js'
+export * from './domain/records.js'
+export * from './dto/chargers.js'
