@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { OcppError } from '../../../apps/server/src/ocpp/errors.js'
+import { decode } from '../../../apps/server/src/ocpp/decode.js'
+import { encode } from '../../../apps/server/src/ocpp/encode.js'
 import {
   type CallErrorFrame,
   type CallFrame,
@@ -9,9 +11,7 @@ import {
   MAX_ID_LENGTH,
   MessageType,
   callErrorFor,
-  decode,
-  encode,
-} from '../../../apps/server/src/ocpp/framing.js'
+} from '../../../apps/server/src/ocpp/frames.js'
 
 /** Decode and assert success, returning the frame. */
 const decoded = (raw: string): Frame => {

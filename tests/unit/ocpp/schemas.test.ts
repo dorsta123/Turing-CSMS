@@ -9,8 +9,8 @@ import {
   hasSchema,
   knownActions,
   schemaCount,
-  validate,
-} from '../../../apps/server/src/ocpp/schemas.js'
+} from '../../../apps/server/src/ocpp/schema-registry.js'
+import { validate } from '../../../apps/server/src/ocpp/validate.js'
 
 const SCHEMA_DIR = fileURLToPath(
   new URL('../../../apps/server/src/ocpp/json-schemas/1.6/', import.meta.url)
