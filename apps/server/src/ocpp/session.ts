@@ -6,11 +6,16 @@ import { dispatchFrame, type Reply } from './dispatch.js'
 import { encode } from './encode.js'
 import { callErrorFor, type Frame, MessageType } from './frames.js'
 import { type HandlerTable, noHandlers } from './handlers.js'
+import type { PendingCalls } from './pending-calls.js'
 import { type Outcome, noLogging, type WireLogger } from './wire-log.js'
 
 export interface SessionOptions {
   readonly handlers?: HandlerTable
   readonly log?: WireLogger
+  /** Where replies to our own CALLs are matched. Without it they are ignored. */
+  readonly pending?: PendingCalls
+  /** Called once a CALL has been answered, with the action and the outcome. */
+  readonly onAnswered?: (action: string, outcome: Outcome) => void
 }
 
 const describeFrame = (frame: Frame): { messageType: number, action?: string } =>
@@ -35,7 +40,7 @@ const outcomeOf = (reply: Reply): Outcome => {
  * messageId, because there is nothing to address a CALLERROR to.
  */
 export const attachSession = (connection: Connection, options: SessionOptions = {}): void => {
-  const { handlers = noHandlers, log = noLogging } = options
+  const { handlers = noHandlers, log = noLogging, pending, onAnswered } = options
   const { identity, socket } = connection
 
   /** Record the fate of a message we are not replying to. */
@@ -96,6 +101,18 @@ export const attachSession = (connection: Connection, options: SessionOptions = 
       return
     }
 
+    if (result.frame.type !== MessageType.Call) {
+      // A reply to something we asked. It is never answered — see dispatch.ts —
+      // but it does have to reach whoever is waiting on it.
+      const matched = pending?.accept(result.frame) ?? false
+      settle(
+        matched ? 'matched' : 'ignored',
+        result.frame.id,
+        matched ? undefined : 'no request was waiting for this reply'
+      )
+      return
+    }
+
     const reply = await dispatchFrame(result.frame, handlers, {
       identity,
       connection,
@@ -105,7 +122,9 @@ export const attachSession = (connection: Connection, options: SessionOptions = 
       settle('ignored', result.frame.id)
       return
     }
-    send(reply, receivedAt, outcomeOf(reply))
+    const outcome = outcomeOf(reply)
+    send(reply, receivedAt, outcome)
+    onAnswered?.(result.frame.action, outcome)
   }
 
   socket.on('message', (data: RawData) => {

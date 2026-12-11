@@ -633,8 +633,8 @@ Project skeleton. WS server on `9000` accepting `ocpp16/:identity`, no auth, no
 persistence. Answers `BootNotification` (`Accepted`), `Heartbeat`, `StatusNotification`.
 Logs every frame to stdout.
 
-*Acceptance:* point the SAP simulator's `supervisionUrls` at `ws://localhost:9000/ocpp16`
-and see its stations reach `Accepted` and heartbeat.
+*Acceptance:* run this CSMS with `OCPP_PORT=8010` and see the SAP simulator's stations
+reach `Accepted` and heartbeat with no edit to the simulator at all — see §10.
 
 ### Phase 1 — Registry and onboarding
 SQLite + migrations. Charger and connector tables. Basic auth on upgrade. Unknown-charger
@@ -702,9 +702,15 @@ Three layers, in increasing cost:
 3. **SAP simulator** — the realistic fleet. Catches what we would never think to script,
    including genuinely non-conformant behaviour. Manual, not in CI.
 
-Pointing the simulator at this CSMS: set `supervisionUrls` in its `src/assets/config.json`
-to `ws://localhost:9000/ocpp16`, then rebuild (it reads `dist/assets` in production) and
-restart it.
+Pointing the simulator at this CSMS: nothing in the simulator changes. Its pristine
+default `supervisionUrls` is already `ws://localhost:8010/OCPP16/5be7fb271014d90008992f06`
+and it appends the station identity as the last path segment, so running this CSMS with
+`OCPP_PORT=8010` is the whole of it. `/OCPP16` matches our default base path (the match is
+case-insensitive) and the hex segment between it and the identity is carried as
+`connection.extra`, where Phase 2 will read it as a tenant.
+
+The simulator is a read-only fixture. If it ever has to be aimed somewhere else, it reads
+`EVSE_ASSETS_DIR` from the environment, which redirects it without touching its files.
 
 ---
 

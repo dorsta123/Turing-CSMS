@@ -4,7 +4,9 @@ export type Outcome =
   | 'answered'
   /** A CALL was answered with a CALLERROR. */
   | 'refused'
-  /** A reply to one of our own CALLs. Nothing is sent back, by design. */
+  /** A reply that settled one of our own CALLs. Nothing is sent back. */
+  | 'matched'
+  /** A reply with no request waiting for it: late, or an id we never issued. */
   | 'ignored'
   /** Unreadable, with no messageId to answer. Nothing could be sent back. */
   | 'dropped'
