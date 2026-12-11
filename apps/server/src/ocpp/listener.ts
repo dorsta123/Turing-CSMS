@@ -3,10 +3,12 @@ import type { Duplex } from 'node:stream'
 
 import { WebSocketServer } from 'ws'
 
-import { DEFAULT_BASE_PATH, parseConnectionPath } from './connection-path.js'
+import { allowAll, type Authorizer } from '../auth/authorizer.js'
+import { acceptUpgrade } from './accept.js'
+import { DEFAULT_BASE_PATH } from './connection-path.js'
 import { type Connection, ConnectionRegistry } from './connections.js'
-import { refuse } from './http-refusal.js'
-import { OCPP16_SUBPROTOCOL, subprotocolRefusal } from './subprotocol.js'
+import { OCPP16_SUBPROTOCOL } from './subprotocol.js'
+import { decideUpgrade, watchForHangup } from './upgrade.js'
 
 export { OCPP16_SUBPROTOCOL }
 
@@ -17,6 +19,11 @@ export interface ListenerOptions {
   readonly port?: number
   readonly host?: string
   readonly basePath?: string
+  /**
+   * Who may open a session. Defaults to letting everyone in, which is what a
+   * listener nobody has configured does — see allowAll.
+   */
+  readonly authorize?: Authorizer
   readonly onConnect?: (connection: Connection) => void
   readonly onDisconnect?: (connection: Connection, code: number, reason: string) => void
   /** Called when a connection is refused before the handshake completes. */
@@ -45,6 +52,7 @@ export const startListener = async (options: ListenerOptions = {}): Promise<List
     port = DEFAULT_PORT,
     host = '0.0.0.0',
     basePath = DEFAULT_BASE_PATH,
+    authorize = allowAll,
     onConnect,
     onDisconnect,
     onReject,
@@ -73,40 +81,38 @@ export const startListener = async (options: ListenerOptions = {}): Promise<List
   })
 
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const parsed = parseConnectionPath(request.url, basePath)
-    if (!parsed.ok) {
-      onReject?.(parsed.reason, request.url)
-      refuse(socket, 404, parsed.reason)
-      return
-    }
-
-    const unacceptable = subprotocolRefusal(request)
-    if (unacceptable != null) {
-      onReject?.(unacceptable, request.url)
-      refuse(socket, 400, unacceptable)
-      return
-    }
-
-    wss.handleUpgrade(request, socket, head, ws => {
-      const connection: Connection = {
-        identity: parsed.identity,
-        socket: ws,
-        remoteAddress: request.socket.remoteAddress,
-        connectedAt: new Date(),
-        extra: parsed.extra,
+    // Authorizing means reading a database, so the decision is awaited and
+    // this handler cannot stay synchronous. Nothing is written to the socket
+    // in the meantime: a charger refused here has had no handshake at all.
+    const watch = watchForHangup(socket)
+    void (async () => {
+      const accepted = await decideUpgrade(request, socket, { basePath, authorize, onReject })
+      watch.stop()
+      if (accepted == null) {
+        return
       }
-      registry.add(connection)
-
-      ws.on('close', (code: number, reason: Buffer) => {
-        registry.remove(connection)
-        onDisconnect?.(connection, code, reason.toString())
-      })
-
-      // Without a listener an error on the socket becomes an unhandled 'error'
-      // event and takes the process down. Close handling above does the cleanup.
-      ws.on('error', () => undefined)
-
-      onConnect?.(connection)
+      if (watch.hungUp()) {
+        // The charger gave up while we were checking its password. Handing a
+        // dead socket to handleUpgrade leaves a Connection nobody can use.
+        //
+        // It has to be destroyed, not merely dropped: a half-open socket that
+        // sent FIN is still writable and undestroyed, so the HTTP server goes
+        // on counting it and close() waits for it forever.
+        onReject?.('charger disconnected before the handshake completed', request.url)
+        socket.destroy()
+        return
+      }
+      acceptUpgrade(request, socket, head, accepted, { wss, registry, onConnect, onDisconnect })
+    })().catch((cause: unknown) => {
+      watch.stop()
+      // decideUpgrade catches the authorizer's own failures, so landing here
+      // is a defect in this file. Destroy the socket rather than leave it open
+      // and never let it become an unhandled rejection.
+      onReject?.(
+        `upgrade threw: ${cause instanceof Error ? cause.message : String(cause)}`,
+        request.url
+      )
+      socket.destroy()
     })
   })
 
