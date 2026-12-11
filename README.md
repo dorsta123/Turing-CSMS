@@ -39,7 +39,7 @@ second WebSocket.
 
 | Port | Purpose |
 | --- | --- |
-| `9000` | OCPP WebSocket — `ws://localhost:9000/ocpp16/<identity>` |
+| `9000` | OCPP WebSocket — `ws://localhost:9000/ocpp16/<identity>` (`OCPP_PORT`) |
 | `3001` | Operator REST API + `GET /api/events` (SSE) |
 | `3000` | Vite dev server (proxies `/api` to `3001`); absent in production |
 
@@ -47,8 +47,16 @@ second WebSocket.
 
 Development is driven against the
 [SAP e-mobility charging stations simulator](https://github.com/SAP/e-mobility-charging-stations-simulator),
-which provides a fleet of OCPP 1.6-J stations. Point its `supervisionUrls` at
-`ws://localhost:9000/ocpp16` and rebuild it.
+which provides a fleet of OCPP 1.6-J stations. The simulator is a read-only fixture here:
+nothing in it is edited. Its pristine default supervision URL is
+`ws://localhost:8010/OCPP16/5be7fb271014d90008992f06`, so
+
+```sh
+OCPP_PORT=8010 pnpm dev:server
+```
+
+is enough for its stations to connect. The base-path match is case-insensitive and the hex
+segment before the identity is carried as `connection.extra`.
 
 A scripted fake charge point lives in `tests/fake-charge-point/` for deterministic tests
 that do not need the simulator.
