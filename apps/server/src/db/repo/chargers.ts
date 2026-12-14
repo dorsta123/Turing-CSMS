@@ -72,6 +72,21 @@ export const touchCharger = (db: Db, id: number, at: Date = new Date()): void =>
   db.update(chargers).set({ lastSeenAt: utcNow(at) }).where(eq(chargers.id, id)).run()
 }
 
+/**
+ * Every charger we believe is connected.
+ *
+ * The watchdog sweeps these rather than the whole table: a fleet is mostly
+ * chargers that are already Offline, and re-deciding that about each of them
+ * on a timer is work that can never change anything.
+ */
+export const listOnline = (db: Db): ChargerRecord[] =>
+  db
+    .select()
+    .from(chargers)
+    .where(eq(chargers.connectionStatus, 'Online'))
+    .all()
+    .map(toRecord)
+
 /** No socket survives a restart, so nothing may still claim to be online. */
 export const markAllOffline = (db: Db): number => {
   const result = db
