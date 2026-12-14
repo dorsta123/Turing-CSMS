@@ -25,9 +25,18 @@ interface Charger {
   readonly waitFor: (predicate: (frame: unknown[]) => boolean) => Promise<unknown[]>
 }
 
-/** Start the real server and connect a client that behaves like a charge point. */
+/**
+ * Start the real server and connect a client that behaves like a charge point.
+ *
+ * `probe` supplies an onBooted hook that asks the charger for its
+ * configuration, and reports a call that failed. Both are the caller's job:
+ * the server makes no outbound call of its own accord, and whoever asked is
+ * the only one who knows what a failure means — Phase 1's onboarding writes it
+ * to the commands table instead of a log.
+ */
 const charger = async (
-  options: Parameters<typeof startOcppServer>[0] = {}
+  options: Parameters<typeof startOcppServer>[0] = {},
+  probe = false
 ): Promise<Charger> => {
   const log: WireLogEntry[] = []
   const received: unknown[][] = []
@@ -35,6 +44,25 @@ const charger = async (
     port: 0,
     host: '127.0.0.1',
     log: entry => log.push(entry),
+    ...(probe
+      ? {
+          onBooted: (connection, ask) => {
+            void ask('GetConfiguration', { key: ['HeartbeatInterval'] }).catch(
+              (cause: unknown) => {
+                log.push({
+                  at: new Date(),
+                  identity: connection.identity,
+                  direction: 'out',
+                  raw: '',
+                  action: 'GetConfiguration',
+                  outcome: 'dropped',
+                  reason: cause instanceof Error ? cause.message : String(cause),
+                })
+              }
+            )
+          },
+        }
+      : {}),
     ...options,
   })
   const socket = await new Promise<WebSocket>((resolve, reject) => {
@@ -63,9 +91,10 @@ const charger = async (
 
 const isGetConfiguration = (frame: unknown[]): boolean => frame[0] === 2 && frame[2] === 'GetConfiguration'
 
+
 describe('asking a charger something after it boots', () => {
   it('sends GetConfiguration once the BootNotification has been answered', async () => {
-    const { socket, waitFor } = await charger()
+    const { socket, waitFor } = await charger({}, true)
     socket.send(BOOT)
 
     const boot = await waitFor(f => f[0] === 3 && f[1] === 'b1')
@@ -78,7 +107,7 @@ describe('asking a charger something after it boots', () => {
 
   it('answers the boot before asking anything', async () => {
     // A charger is only ready to be asked things once it has had its answer.
-    const { socket, received, waitFor } = await charger()
+    const { socket, received, waitFor } = await charger({}, true)
     socket.send(BOOT)
     await waitFor(isGetConfiguration)
     const bootReplyAt = received.findIndex(f => f[1] === 'b1')
@@ -88,7 +117,7 @@ describe('asking a charger something after it boots', () => {
   })
 
   it('uses a fresh 36-character id, not the charger\'s', async () => {
-    const { socket, waitFor } = await charger()
+    const { socket, waitFor } = await charger({}, true)
     socket.send(BOOT)
     const probe = await waitFor(isGetConfiguration)
     expect(probe[1]).not.toBe('b1')
@@ -96,8 +125,8 @@ describe('asking a charger something after it boots', () => {
     socket.close()
   })
 
-  it('does not probe when told not to', async () => {
-    const { socket, received, waitFor } = await charger({ probeOnBoot: false })
+  it('asks nothing of its own accord', async () => {
+    const { socket, received, waitFor } = await charger()
     socket.send(BOOT)
     await waitFor(f => f[1] === 'b1')
     await new Promise(resolve => setTimeout(resolve, 150))
@@ -106,7 +135,7 @@ describe('asking a charger something after it boots', () => {
   })
 
   it('does not probe after a Heartbeat', async () => {
-    const { socket, received, waitFor } = await charger()
+    const { socket, received, waitFor } = await charger({}, true)
     socket.send('[2,"h1","Heartbeat",{}]')
     await waitFor(f => f[1] === 'h1')
     await new Promise(resolve => setTimeout(resolve, 150))
@@ -115,7 +144,7 @@ describe('asking a charger something after it boots', () => {
   })
 
   it('does not probe when the boot was refused', async () => {
-    const { socket, received, waitFor } = await charger()
+    const { socket, received, waitFor } = await charger({}, true)
     socket.send('[2,"bad","BootNotification",{}]')
     const reply = await waitFor(f => f[1] === 'bad')
     expect(reply[0]).toBe(4)
@@ -127,7 +156,7 @@ describe('asking a charger something after it boots', () => {
 
 describe('the answer coming back', () => {
   it('logs the request it sent, with the id it used', async () => {
-    const { socket, log, waitFor } = await charger()
+    const { socket, log, waitFor } = await charger({}, true)
     socket.send(BOOT)
     const probe = await waitFor(isGetConfiguration)
     const sent = log.find(e => e.direction === 'out' && e.action === 'GetConfiguration')
@@ -138,7 +167,7 @@ describe('the answer coming back', () => {
   })
 
   it('logs the reply as matched to our request', async () => {
-    const { socket, log, waitFor } = await charger()
+    const { socket, log, waitFor } = await charger({}, true)
     socket.send(BOOT)
     const probe = await waitFor(isGetConfiguration)
     socket.send(
@@ -157,7 +186,7 @@ describe('the answer coming back', () => {
   })
 
   it('logs a reply nobody asked for as ignored', async () => {
-    const { socket, log } = await charger({ probeOnBoot: false })
+    const { socket, log } = await charger()
     socket.send('[3,"never-asked",{"status":"Accepted"}]')
     const deadline = Date.now() + 2000
     while (!log.some(e => e.outcome === 'ignored') && Date.now() < deadline) {
@@ -170,7 +199,7 @@ describe('the answer coming back', () => {
   })
 
   it('never answers a reply', async () => {
-    const { socket, received, waitFor } = await charger()
+    const { socket, received, waitFor } = await charger({}, true)
     socket.send(BOOT)
     const probe = await waitFor(isGetConfiguration)
     const before = received.length
@@ -181,7 +210,7 @@ describe('the answer coming back', () => {
   })
 
   it('reports a timeout when the charger stays silent', async () => {
-    const { socket, log, waitFor } = await charger({ callTimeoutMs: 60 })
+    const { socket, log, waitFor } = await charger({ callTimeoutMs: 60 }, true)
     socket.send(BOOT)
     await waitFor(isGetConfiguration)
     const deadline = Date.now() + 2000
@@ -195,7 +224,7 @@ describe('the answer coming back', () => {
   })
 
   it('survives a reply that arrives after its timeout', async () => {
-    const { socket, waitFor } = await charger({ callTimeoutMs: 50 })
+    const { socket, waitFor } = await charger({ callTimeoutMs: 50 }, true)
     socket.send(BOOT)
     const probe = await waitFor(isGetConfiguration)
     await new Promise(resolve => setTimeout(resolve, 120))
@@ -211,7 +240,7 @@ describe('the answer coming back', () => {
 
 describe('refusing to send a bad request', () => {
   it('rejects an action with no schema', async () => {
-    const { socket } = await charger({ probeOnBoot: false })
+    const { socket } = await charger()
     const connection = listener?.get('CS-1')
     expect(connection).toBeDefined()
     const ask = createCaller(connection!, new PendingCalls())
@@ -220,7 +249,7 @@ describe('refusing to send a bad request', () => {
   })
 
   it('rejects a payload that fails the request schema', async () => {
-    const { socket } = await charger({ probeOnBoot: false })
+    const { socket } = await charger()
     const ask = createCaller(listener!.get('CS-1')!, new PendingCalls())
     // RemoteStartTransaction requires idTag.
     await expect(ask('RemoteStartTransaction', {})).rejects.toThrow(OcppError)
@@ -228,7 +257,7 @@ describe('refusing to send a bad request', () => {
   })
 
   it('rejects when the charger has gone', async () => {
-    const { socket } = await charger({ probeOnBoot: false })
+    const { socket } = await charger()
     const connection = listener!.get('CS-1')!
     const ask = createCaller(connection, new PendingCalls())
     socket.close()
@@ -239,7 +268,7 @@ describe('refusing to send a bad request', () => {
 
 describe('when a charger disconnects', () => {
   it('fails what it never answered instead of leaving it hanging', async () => {
-    const { socket, log, waitFor } = await charger({ callTimeoutMs: 5000 })
+    const { socket, log, waitFor } = await charger({ callTimeoutMs: 5000 }, true)
     socket.send(BOOT)
     await waitFor(isGetConfiguration)
     socket.close()
