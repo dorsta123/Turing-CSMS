@@ -105,6 +105,46 @@ describe('the happy path', () => {
     expect(sent[0]).toEqual({ action: 'GetConfiguration', payload: {} })
   })
 
+  it('updates our copy of a key the charger accepted', async () => {
+    // Otherwise the stored value stays whatever the charger reported minutes
+    // ago, and the operator reads a number we have since changed.
+    await onboard()
+    const stored = configKeyRepo.listConfigKeys(opened.db, chargerId)
+    expect(stored.find(k => k.key === 'HeartbeatInterval')?.value).toBe('300')
+    expect(stored.find(k => k.key === 'AuthorizeRemoteTxRequests')?.value).toBe('false')
+    // Writable, which it must be: a key we just wrote is by definition one
+    // the charger accepts writes to.
+    expect(stored.find(k => k.key === 'HeartbeatInterval')?.readonly).toBe(false)
+  })
+
+  it('can still correct a key that drifts after a run', async () => {
+    // Which is what the write-back must not cost us: recording a key we wrote
+    // as read-only would make the next run skip it for ever.
+    await onboard()
+    sent = []
+    await onboard({
+      keys: [{ key: 'HeartbeatInterval', value: '900', readonly: false }],
+    })
+    const written = sent
+      .filter(s => s.action === 'ChangeConfiguration')
+      .map(s => s.payload.key)
+    expect(written).toEqual(['HeartbeatInterval'])
+  })
+
+  it('leaves our copy alone for a key awaiting a reboot', async () => {
+    // The charger is still running on the old value until it restarts, and
+    // that is the truth.
+    await onboard({ answers: { ChangeConfiguration: { status: 'RebootRequired' } } })
+    const stored = configKeyRepo.listConfigKeys(opened.db, chargerId)
+    expect(stored.find(k => k.key === 'HeartbeatInterval')?.value).toBe('60')
+  })
+
+  it('leaves our copy alone for a key it refused', async () => {
+    await onboard({ answers: { ChangeConfiguration: { status: 'Rejected' } } })
+    const stored = configKeyRepo.listConfigKeys(opened.db, chargerId)
+    expect(stored.find(k => k.key === 'HeartbeatInterval')?.value).toBe('60')
+  })
+
   it('stores every key the charger reported', async () => {
     await onboard()
     const stored = configKeyRepo.listConfigKeys(opened.db, chargerId)

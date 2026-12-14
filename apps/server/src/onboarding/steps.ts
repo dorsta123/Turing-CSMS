@@ -66,13 +66,20 @@ export interface ConfigWriteOutcome {
  * `RebootRequired` is a success, not a failure: the charger accepted the value
  * and will apply it after a restart. It is collected rather than acted on here
  * so that the whole batch is written before anything reboots.
+ *
+ * A key the charger accepted is written back to our copy of its configuration,
+ * because otherwise the stored value stays whatever the charger reported
+ * minutes ago and the operator reads a number we have since changed. A key
+ * answering RebootRequired is deliberately left alone: the charger is still
+ * running on the old value until it restarts, and that is the truth.
  */
 export const writeDesiredConfig = async (
   db: Db,
   chargerId: number,
   heartbeatIntervalS: number,
   run: CommandRunner,
-  options: RunOptions
+  options: RunOptions,
+  at: Date
 ): Promise<ConfigWriteOutcome> => {
   const plan = planConfigWrites(desiredConfig(heartbeatIntervalS), configKeyRepo.listConfigKeys(db, chargerId))
   const written: string[] = []
@@ -86,6 +93,12 @@ export const writeDesiredConfig = async (
       written.push(want.key)
     } else if (result.status === 'Accepted') {
       written.push(want.key)
+      configKeyRepo.recordConfigKeys(
+        db,
+        chargerId,
+        [{ key: want.key, value: want.value, readonly: false }],
+        at
+      )
     } else {
       refused.push(want.key)
     }

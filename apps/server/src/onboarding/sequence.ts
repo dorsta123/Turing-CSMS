@@ -77,7 +77,8 @@ export const runOnboarding = async (
     chargerId,
     charger.heartbeatIntervalS,
     run,
-    runOptions
+    runOptions,
+    now()
   )
 
   if (writes.rebootRequired) {
