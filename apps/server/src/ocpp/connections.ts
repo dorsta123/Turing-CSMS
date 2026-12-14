@@ -2,6 +2,11 @@ import type { WebSocket } from 'ws'
 
 export interface Connection {
   readonly identity: string
+  /**
+   * The chargers row this session authenticated as. 0 when the listener has
+   * no authorizer, which is the Phase 0 arrangement and the tests' default.
+   */
+  readonly chargerId: number
   readonly socket: WebSocket
   readonly remoteAddress: string | undefined
   readonly connectedAt: Date

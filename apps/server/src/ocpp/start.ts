@@ -1,6 +1,9 @@
+import type { Authorizer } from '../auth/authorizer.js'
+import type { Connection } from './connections.js'
 import { type CoreHandlerOptions, coreHandlers } from './core-handlers.js'
+import type { HandlerTable } from './handlers.js'
 import { type Listener, type ListenerOptions, startListener } from './listener.js'
-import { createCaller } from './outbound.js'
+import { type Caller, createCaller } from './outbound.js'
 import { PendingCalls } from './pending-calls.js'
 import { attachSession } from './session.js'
 import { noLogging, type WireLogger } from './wire-log.js'
@@ -11,56 +14,62 @@ export interface OcppServerOptions extends CoreHandlerOptions {
   readonly basePath?: string
   readonly log?: WireLogger
   readonly callTimeoutMs?: number
-  /** Ask each charger for its configuration once it has booted. Default true. */
-  readonly probeOnBoot?: boolean
+  /** Who may open a session. Default: everyone, which is what a bare listener does. */
+  readonly authorize?: Authorizer
+  /** What the server answers. Default: the three core actions. */
+  readonly handlers?: HandlerTable
+  /**
+   * Wrap the log for one charger, which is how a per-connection concern such
+   * as touching last_seen_at attaches without the session knowing about it.
+   */
+  readonly logFor?: (connection: Connection, log: WireLogger) => WireLogger
+  readonly onConnect?: (connection: Connection) => void
+  readonly onDisconnect?: (connection: Connection, code: number, reason: string) => void
+  /**
+   * Called once a BootNotification has been answered, with a way to ask this
+   * charger things. Nothing outbound happens before that answer: a charge
+   * point is only ready to be asked anything once it has had one.
+   */
+  readonly onBooted?: (connection: Connection, ask: Caller) => void
 }
 
-/** Keys worth reading first. An empty request would return every key a charger has. */
-const PROBE_KEYS = ['HeartbeatInterval', 'NumberOfConnectors', 'MeterValueSampleInterval']
-
 /**
- * Start the OCPP endpoint with the Phase 0 behaviour wired together.
+ * Start the OCPP endpoint.
  *
  * Each charge point gets its own PendingCalls, so one charger's timeouts and
- * disconnections cannot disturb another's.
+ * disconnections cannot disturb another's. What the server *does* with what a
+ * charger says is not decided here — handlers and the boot hook are passed in,
+ * because this file is about one charger having a conversation at all.
  */
 export const startOcppServer = async (options: OcppServerOptions = {}): Promise<Listener> => {
-  const { port, host, basePath, log = noLogging, callTimeoutMs, probeOnBoot = true } = options
-  const handlers = coreHandlers(options)
+  const { port, host, basePath, log = noLogging, callTimeoutMs, authorize, onBooted } = options
+  const handlers = options.handlers ?? coreHandlers(options)
 
   const listenerOptions: ListenerOptions = {
     port,
     host,
     basePath,
+    authorize,
+    onDisconnect: options.onDisconnect,
     onConnect: connection => {
+      const connectionLog = options.logFor?.(connection, log) ?? log
       const pending = new PendingCalls(callTimeoutMs)
-      const ask = createCaller(connection, pending, log)
+      const ask = createCaller(connection, pending, connectionLog)
+
+      // Before the session is attached, so that the first frame a charger
+      // sends already finds its charger marked online.
+      options.onConnect?.(connection)
 
       attachSession(connection, {
         handlers,
-        log,
+        log: connectionLog,
         pending,
         onAnswered: (action, outcome) => {
-          if (!probeOnBoot || action !== 'BootNotification' || outcome !== 'answered') {
+          if (action !== 'BootNotification' || outcome !== 'answered') {
             return
           }
-          // Fired after the BootNotification reply has gone out, never from
-          // inside the handler: the charger is only ready to be asked things
-          // once it has had its answer.
-          //
-          // This is the one outbound call Phase 0 makes, and it is a real step
-          // from Phase 1's onboarding sequence rather than throwaway code.
-          void ask('GetConfiguration', { key: PROBE_KEYS }).catch((cause: unknown) => {
-            log({
-              at: new Date(),
-              identity: connection.identity,
-              direction: 'out',
-              raw: '',
-              action: 'GetConfiguration',
-              outcome: 'dropped',
-              reason: cause instanceof Error ? cause.message : String(cause),
-            })
-          })
+          // Fired after the reply has gone out, never from inside the handler.
+          onBooted?.(connection, ask)
         },
       })
 

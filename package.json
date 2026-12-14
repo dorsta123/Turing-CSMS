@@ -8,8 +8,8 @@
   },
   "packageManager": "pnpm@12.26.0",
   "scripts": {
-    "dev": "pnpm --parallel --filter @turing/server --filter @turing/web dev",
-    "dev:server": "pnpm --filter @turing/server dev",
+    "dev": "pnpm --filter @turing/shared build && pnpm --parallel --filter @turing/shared --filter @turing/server --filter @turing/web dev",
+    "dev:server": "pnpm --filter @turing/shared build && pnpm --parallel --filter @turing/shared --filter @turing/server dev",
     "dev:web": "pnpm --filter @turing/web dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/ws": "^8.18.2",
+    "fastify": "^5.2.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8",

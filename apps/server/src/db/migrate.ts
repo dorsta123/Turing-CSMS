@@ -1,10 +1,10 @@
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { env } from 'node:process'
 
-import { db } from './index.js'
+import { applyMigrations } from './migrate-runner.js'
+import { openDatabase } from './open.js'
 
-migrate(db, {
-  migrationsFolder: join(dirname(fileURLToPath(import.meta.url)), 'migrations'),
-})
-console.log('migrations applied')
+const file = env.DB_FILE ?? 'turing.db'
+const { db, close } = openDatabase(file)
+applyMigrations(db)
+close()
+console.log(`migrations applied to ${file}`)
