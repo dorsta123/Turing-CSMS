@@ -15,7 +15,7 @@ import {
 import { useSettings, useUpdateSettings } from '../../src/query/settings.js'
 import { queryKeys } from '../../src/query/keys.js'
 import { callOf, jsonResponse, stubFetch } from '../helpers/fetch.js'
-import { aCharger } from '../helpers/records.js'
+import { aCharger, aFleet } from '../helpers/records.js'
 import { testQueryClient } from '../helpers/render.js'
 
 let client: QueryClient
@@ -33,7 +33,7 @@ const listed = (): ChargerListResponse | undefined =>
 
 describe('reading chargers', () => {
   it('fetches the fleet', async () => {
-    stubFetch(jsonResponse({ chargers: [aCharger()] }))
+    stubFetch(jsonResponse(aFleet([aCharger()])))
     const { result } = renderHook(() => useChargers(), { wrapper })
     await waitFor(() => expect(result.current.data?.chargers).toHaveLength(1))
   })
@@ -60,7 +60,7 @@ describe('reading chargers', () => {
 
 describe('deciding a charger’s fate', () => {
   const openFleetWith = (...chargers: ChargerListResponse['chargers']) => {
-    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, { chargers })
+    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, aFleet(chargers))
   }
 
   it('writes the approved charger straight into the cache', async () => {
@@ -117,7 +117,7 @@ describe('creating a charger', () => {
   })
 
   it('puts the new charger in the cache without waiting for its own event', async () => {
-    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, { chargers: [aCharger()] })
+    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, aFleet([aCharger()]))
     stubFetch(
       jsonResponse({ charger: aCharger({ connectorCount: 4 }), authKey: 'k', identity: 'CS-1', websocketUrl: 'ws://h' }, 201)
     )

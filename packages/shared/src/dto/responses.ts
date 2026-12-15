@@ -16,6 +16,19 @@ import type { CreatedChargerResponse } from './chargers.js'
 
 export interface ChargerListResponse {
   readonly chargers: readonly ChargerRecord[]
+  /**
+   * Every charger's connectors, in one flat array keyed by `chargerId`.
+   *
+   * Flat rather than nested inside each charger, because a charger record is
+   * also what the live `charger.updated` event carries: nesting would make the
+   * event's record a different shape from the list's, and every screen would
+   * then have to know which kind it was holding.
+   *
+   * The fleet needs these because a connector's status is the one thing an
+   * operator scans the table for. Fetching them per row would be one request
+   * per charger on every load.
+   */
+  readonly connectors: readonly ConnectorRecord[]
 }
 
 /**

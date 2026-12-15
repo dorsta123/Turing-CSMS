@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { applyEvent } from '../../src/events/apply.js'
 import { queryKeys } from '../../src/query/keys.js'
-import { aCharger } from '../helpers/records.js'
+import { aCharger, aFleet } from '../helpers/records.js'
 
 let client: QueryClient
 
 beforeEach(() => {
   client = new QueryClient()
-  client.setQueryData<ChargerListResponse>(queryKeys.chargerList, { chargers: [aCharger()] })
+  client.setQueryData<ChargerListResponse>(queryKeys.chargerList, aFleet([aCharger()]))
 })
 
 const listed = (): ChargerListResponse | undefined =>

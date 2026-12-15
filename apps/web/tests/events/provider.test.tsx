@@ -1,14 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render as baseRender, screen } from '@testing-library/react'
 import type { ChargerListResponse, CsmsEvent } from '@turing/shared'
-import { StrictMode, useState } from 'react'
+import { type ReactNode, StrictMode, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { useCsmsEvents, useStreamStatus } from '../../src/events/context.js'
 import { EventStreamProvider } from '../../src/events/provider.js'
 import { queryKeys } from '../../src/query/keys.js'
 import { render, testQueryClient } from '../helpers/render.js'
-import { aCharger } from '../helpers/records.js'
+import { aCharger, aFleet } from '../helpers/records.js'
 import { fakeEventSource } from '../helpers/stream.js'
 
 const anUpdate = (identity = 'CS-1'): CsmsEvent => ({
@@ -40,7 +40,7 @@ describe('holding the stream open', () => {
   it('folds what arrives into the query cache', () => {
     const stream = fakeEventSource()
     const client = testQueryClient()
-    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, { chargers: [aCharger()] })
+    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, aFleet([aCharger()]))
 
     render(<Status />, { stream, client })
     act(() => void stream.emit(anUpdate()))
@@ -64,7 +64,7 @@ describe('holding the stream open', () => {
   it('updates the cache before telling a screen', () => {
     const stream = fakeEventSource()
     const client = testQueryClient()
-    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, { chargers: [aCharger()] })
+    client.setQueryData<ChargerListResponse>(queryKeys.chargerList, aFleet([aCharger()]))
     const seen: (string | undefined)[] = []
 
     const Probe = () => {
@@ -154,6 +154,85 @@ describe('holding the stream open', () => {
     // registered more than once by the time the second event arrived.
     expect(subscribed).toHaveBeenCalledTimes(2)
     expect(screen.getByTestId('count')).toHaveTextContent('2')
+  })
+})
+
+describe('a screen that listens', () => {
+  const Listener = ({ onEvent }: { onEvent: (type: string) => void }) => {
+    useCsmsEvents(event => onEvent(event.type))
+    return null
+  }
+
+  const mount = (stream: ReturnType<typeof fakeEventSource>, children: ReactNode) =>
+    baseRender(
+      <QueryClientProvider client={testQueryClient()}>
+        <EventStreamProvider open={stream.open}>{children}</EventStreamProvider>
+      </QueryClientProvider>
+    )
+
+  it('is not called once it has gone', () => {
+    const stream = fakeEventSource()
+    const onEvent = vi.fn()
+    const { rerender } = mount(stream, <Listener onEvent={onEvent} />)
+
+    act(() => void stream.emit(anUpdate()))
+    expect(onEvent).toHaveBeenCalledTimes(1)
+
+    // The provider stays; only the screen goes. Its handler must go with it,
+    // or every navigation would leave one behind for the life of the tab.
+    rerender(
+      <QueryClientProvider client={testQueryClient()}>
+        <EventStreamProvider open={stream.open}>
+          <span />
+        </EventStreamProvider>
+      </QueryClientProvider>
+    )
+    act(() => void stream.emit(anUpdate()))
+
+    expect(onEvent).toHaveBeenCalledTimes(1)
+  })
+
+  it('sees the state it had when the event arrived, not when it subscribed', () => {
+    const stream = fakeEventSource()
+    const seen: number[] = []
+
+    const Counter = () => {
+      const [tick, setTick] = useState(0)
+      // Closes over `tick`: a handler captured once would report the old value
+      // for the rest of the tab's life.
+      useCsmsEvents(() => seen.push(tick))
+      return (
+        <button type="button" onClick={() => setTick(1)}>
+          bump
+        </button>
+      )
+    }
+
+    mount(stream, <Counter />)
+    act(() => screen.getByRole('button', { name: 'bump' }).click())
+    act(() => void stream.emit(anUpdate()))
+
+    expect(seen).toEqual([1])
+  })
+})
+
+describe('when the cache it writes into is replaced', () => {
+  it('opens a fresh stream, so events land in the new one', () => {
+    const stream = fakeEventSource()
+    const open = vi.fn(stream.open)
+    const tree = (client: ReturnType<typeof testQueryClient>) => (
+      <QueryClientProvider client={client}>
+        <EventStreamProvider open={open}>
+          <span />
+        </EventStreamProvider>
+      </QueryClientProvider>
+    )
+
+    const { rerender } = baseRender(tree(testQueryClient()))
+    rerender(tree(testQueryClient()))
+
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(stream.closedCount()).toBe(1)
   })
 })
 

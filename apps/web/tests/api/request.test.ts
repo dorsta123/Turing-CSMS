@@ -80,13 +80,22 @@ describe('when the API refuses', () => {
   it('carries the field-level complaints', async () => {
     stubFetch(
       jsonResponse(
-        { error: 'bad', details: [{ path: 'identity', message: 'identity must be 1-64 chars' }] },
+        {
+          error: 'bad',
+          details: [
+            { path: 'connectorCount', message: 'must be at least 1' },
+            { path: 'identity', message: 'identity must be 1-64 chars' },
+          ],
+        },
         400
       )
     )
     const error = await apiRequest('/chargers').catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(ApiError)
+    // Asked about the second field, so answering with the first is not enough.
     expect((error as ApiError).detailFor('identity')).toBe('identity must be 1-64 chars')
+    expect((error as ApiError).detailFor('connectorCount')).toBe('must be at least 1')
+    expect((error as ApiError).detailFor('vendor')).toBeUndefined()
   })
 
   it('has no details when the server gave none', async () => {

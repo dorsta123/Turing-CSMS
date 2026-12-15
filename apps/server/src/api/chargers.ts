@@ -29,6 +29,7 @@ export const chargerRoutes = (deps: ApiDeps) => async (app: FastifyInstance): Pr
 
   app.get('/api/chargers', (): ChargerListResponse => ({
     chargers: chargerRepo.listChargers(db),
+    connectors: connectorRepo.listAllConnectors(db),
   }))
 
   app.get('/api/chargers/:identity', (request, reply): ChargerDetailResponse | Problem => {

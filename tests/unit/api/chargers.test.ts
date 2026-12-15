@@ -209,7 +209,20 @@ describe('listing chargers', () => {
   it('answers an empty fleet with an empty list', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/chargers' })
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ chargers: [] })
+    expect(response.json()).toEqual({ chargers: [], connectors: [] })
+  })
+
+  it('carries every charger\'s connectors alongside, for the fleet table', async () => {
+    seedCharger(opened, { identity: 'CS-A', connectorCount: 2 })
+    seedCharger(opened, { identity: 'CS-B', connectorCount: 1 })
+
+    const body = (await app.inject({ method: 'GET', url: '/api/chargers' })).json()
+
+    // Three sockets and two charge points: connector 0 is included, because
+    // dropping it is the fleet screen's decision rather than the API's.
+    expect(body.connectors).toHaveLength(5)
+    expect(body.connectors.filter((c: { connectorNumber: number }) => c.connectorNumber === 0))
+      .toHaveLength(2)
   })
 
   it('lists every charger', async () => {

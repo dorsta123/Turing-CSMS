@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { jsonResponse, stubFetch } from '../helpers/fetch.js'
 import { renderAt } from '../helpers/render.js'
-import { aCharger, aConnector } from '../helpers/records.js'
+import { aCharger, aConnector, aFleet } from '../helpers/records.js'
 import { fakeEventSource } from '../helpers/stream.js'
 
 const detail = () =>
@@ -17,7 +17,7 @@ const detail = () =>
 
 describe('where each address leads', () => {
   it('shows the fleet at the root', () => {
-    stubFetch(jsonResponse({ chargers: [] }))
+    stubFetch(jsonResponse(aFleet([])))
     renderAt('/', { stream: fakeEventSource() })
     expect(screen.getByRole('heading', { name: 'Fleet' })).toBeInTheDocument()
   })
@@ -36,8 +36,10 @@ describe('where each address leads', () => {
 
   it('fetches the charger the address names', () => {
     const fetchMock = detail()
-    renderAt('/chargers/CS-1', { stream: fakeEventSource() })
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/chargers/CS-1')
+    // Not CS-1: a screen that ignored its parameter and asked for the charger
+    // every other test uses would pass all of them.
+    renderAt('/chargers/CS-SEVEN', { stream: fakeEventSource() })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/chargers/CS-SEVEN')
   })
 
   it('shows what the server said about that charger', async () => {

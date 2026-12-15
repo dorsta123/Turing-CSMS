@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { jsonResponse, stubFetch } from '../helpers/fetch.js'
+import { aFleet } from '../helpers/records.js'
 import { renderAt } from '../helpers/render.js'
 import { fakeEventSource } from '../helpers/stream.js'
 
-const emptyFleet = () => stubFetch(jsonResponse({ chargers: [] }))
+const emptyFleet = () => stubFetch(jsonResponse(aFleet([])))
 
 describe('the shell', () => {
   it('names the product', () => {
@@ -51,7 +52,7 @@ describe('the shell', () => {
 
   it('navigates without reloading', async () => {
     const user = userEvent.setup()
-    stubFetch(jsonResponse({ chargers: [] }), jsonResponse({ allowUnknownChargers: false }))
+    stubFetch(jsonResponse(aFleet([])), jsonResponse({ allowUnknownChargers: false }))
     const { router } = renderAt('/', { stream: fakeEventSource() })
 
     await user.click(screen.getByRole('link', { name: 'Settings' }))

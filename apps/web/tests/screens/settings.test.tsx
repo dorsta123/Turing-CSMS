@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { Settings } from '../../src/screens/Settings.js'
-import { callOf, jsonResponse, stubFetch } from '../helpers/fetch.js'
+import { callOf, jsonResponse, stubFetch, stubPendingFetch } from '../helpers/fetch.js'
 import { render } from '../helpers/render.js'
 
 const theToggle = async (): Promise<HTMLInputElement> =>
@@ -27,9 +27,36 @@ describe('the settings screen', () => {
   })
 
   it('cannot be touched before the server has answered', async () => {
-    stubFetch(jsonResponse({ allowUnknownChargers: false }))
+    stubPendingFetch()
     render(<Settings />)
     expect(await theToggle()).toBeDisabled()
+  })
+
+  it('shows nothing as set while it is still asking', async () => {
+    stubPendingFetch()
+    render(<Settings />)
+    // Unchecked, not checked: a box that defaulted to on would be claiming a
+    // setting is enabled before anyone has said whether it is.
+    expect(await theToggle()).not.toBeChecked()
+  })
+
+  it('can turn the setting off again', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubFetch(
+      jsonResponse({ allowUnknownChargers: true }),
+      jsonResponse({ allowUnknownChargers: false })
+    )
+    render(<Settings />)
+    const toggle = await theToggle()
+    await waitFor(() => expect(toggle).toBeChecked())
+
+    await user.click(toggle)
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(JSON.parse(String(callOf(fetchMock, 1).init.body))).toEqual({
+      allowUnknownChargers: false,
+    })
+    await waitFor(() => expect(toggle).not.toBeChecked())
   })
 
   it('writes the change', async () => {

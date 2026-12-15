@@ -73,4 +73,18 @@ describe('the settings endpoints', () => {
     expect(init.method).toBe('PATCH')
     expect(JSON.parse(String(init.body))).toEqual({ allowUnknownChargers: true })
   })
+
+  it('can turn a setting off, not only on', async () => {
+    const fetchMock = stubFetch(jsonResponse({ allowUnknownChargers: false }))
+    await updateSettings({ allowUnknownChargers: false })
+    expect(JSON.parse(String(callOf(fetchMock).init.body))).toEqual({
+      allowUnknownChargers: false,
+    })
+  })
+
+  it('sends nothing it was not given', async () => {
+    const fetchMock = stubFetch(jsonResponse({ allowUnknownChargers: false }))
+    await updateSettings({})
+    expect(JSON.parse(String(callOf(fetchMock).init.body))).toEqual({})
+  })
 })

@@ -21,7 +21,12 @@ export const putCharger = (client: QueryClient, charger: ChargerRecord): void =>
     if (current == null) return current
     known = current.chargers.some(held => held.id === charger.id)
     if (!known) return current
-    return { chargers: current.chargers.map(held => (held.id === charger.id ? charger : held)) }
+    // Spread, so the connectors the response carries alongside survive a
+    // charger-only change: dropping them would empty every row's chips.
+    return {
+      ...current,
+      chargers: current.chargers.map(held => (held.id === charger.id ? charger : held)),
+    }
   })
 
   // A charger we have never seen cannot simply be appended: the server decides
@@ -37,12 +42,17 @@ export const putCharger = (client: QueryClient, charger: ChargerRecord): void =>
 /**
  * Note that a connector reported a new status.
  *
- * This refetches the charger rather than patching the connector in place, and
- * the reason is a timestamp: a connector row carries both when the charger says
- * the change happened and when it reached us, and the event carries only the
- * second. Patching would leave a row whose status and timestamp disagreed —
- * so the row is re-read from the server, which has both.
+ * This refetches rather than patching the connector in place, and the reason is
+ * a timestamp: a connector row carries both when the charger says the change
+ * happened and when it reached us, and the event carries only the second.
+ * Patching would leave a row whose status and timestamp disagreed — so the rows
+ * are re-read from the server, which has both.
+ *
+ * Both the charger and the fleet, because the fleet shows connector chips: the
+ * two are invalidated by name rather than by their common `chargers` prefix,
+ * which would also refetch every other charger's detail.
  */
 export const noteConnectorChange = (client: QueryClient, identity: string): void => {
   void client.invalidateQueries({ queryKey: queryKeys.charger(identity) })
+  void client.invalidateQueries({ queryKey: queryKeys.chargerList })
 }

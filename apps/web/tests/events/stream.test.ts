@@ -9,7 +9,10 @@ describe('opening the stream', () => {
   it('opens the events endpoint', () => {
     const open = vi.fn(fakeEventSource().open)
     openEventStream({ onEvent: vi.fn(), open })
-    expect(open).toHaveBeenCalledWith(EVENTS_URL)
+    // Spelled out rather than compared against the constant: a test written in
+    // terms of EVENTS_URL agrees with whatever EVENTS_URL happens to say.
+    expect(open).toHaveBeenCalledWith('/api/events')
+    expect(EVENTS_URL).toBe('/api/events')
   })
 
   it('opens somewhere else when told to', () => {

@@ -26,6 +26,13 @@ export const stubFetch = (...responses: Response[]) => {
   return fetchMock
 }
 
+/** A fetch that never answers, for what a screen shows while it waits. */
+export const stubPendingFetch = () => {
+  const fetchMock = vi.fn<typeof fetch>(async () => new Promise<Response>(() => undefined))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
 /** What one recorded call asked for. */
 export const callOf = (fetchMock: ReturnType<typeof stubFetch>, index = 0) => {
   const call = fetchMock.mock.calls[index]

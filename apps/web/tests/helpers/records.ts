@@ -1,4 +1,4 @@
-import type { ChargerRecord, ConnectorRecord } from '@turing/shared'
+import type { ChargerListResponse, ChargerRecord, ConnectorRecord } from '@turing/shared'
 
 /** A charger as the API returns one, with anything a test cares about named. */
 export const aCharger = (overrides: Partial<ChargerRecord> = {}): ChargerRecord => ({
@@ -29,3 +29,9 @@ export const aConnector = (overrides: Partial<ConnectorRecord> = {}): ConnectorR
   receivedAt: '2026-12-15T00:00:00.000Z',
   ...overrides,
 })
+
+/** The fleet response, which carries every charger's connectors alongside. */
+export const aFleet = (
+  chargers: readonly ChargerRecord[],
+  connectors: readonly ConnectorRecord[] = []
+): ChargerListResponse => ({ chargers, connectors })
