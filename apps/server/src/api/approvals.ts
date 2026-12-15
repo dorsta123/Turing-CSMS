@@ -29,6 +29,8 @@ export const approvalRoutes = (deps: ApiDeps) => async (app: FastifyInstance): P
     const result =
       approveCharger({ db, onboardNow }, found.charger.identity) ?? gone(found.charger.identity)
 
+    deps.announceCharger?.(result.charger)
+
     return {
       charger: result.charger,
       // The operator is told which of the two things happened, because they
@@ -46,6 +48,7 @@ export const approvalRoutes = (deps: ApiDeps) => async (app: FastifyInstance): P
 
     // Refusal takes effect at once: there is nothing to configure, and the
     // charger learns of it the next time it asks.
+    deps.announceCharger?.(charger)
     return { charger }
   })
 }

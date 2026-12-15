@@ -2,7 +2,7 @@ import type { Db } from '../db/open.js'
 import { chargerRepo } from '../db/repo/index.js'
 import type { Connection } from '../ocpp/connections.js'
 import type { Caller } from '../ocpp/outbound.js'
-import { createCommandRunner } from '../onboarding/command-runner.js'
+import { type RunnerOptions, createCommandRunner } from '../onboarding/command-runner.js'
 import { type OnboardingReport, runOnboarding } from '../onboarding/sequence.js'
 
 export interface OnboardingHookOptions {
@@ -10,6 +10,8 @@ export interface OnboardingHookOptions {
   readonly now?: () => Date
   readonly onReport?: (report: OnboardingReport) => void
   readonly onFailed?: (identity: string, cause: unknown) => void
+  /** Passed to every runner this builds, so each call is announced. */
+  readonly onResolved?: RunnerOptions['onResolved']
 }
 
 /**
@@ -25,14 +27,14 @@ export interface OnboardingHookOptions {
  * that re-onboarding an already-accepted charger is a matter of setting it.
  */
 export const onboardingHook = (options: OnboardingHookOptions) => {
-  const { db, now, onReport, onFailed } = options
+  const { db, now, onReport, onFailed, onResolved } = options
   const live = new Map<number, { identity: string, ask: Caller }>()
 
   const start = (chargerId: number): boolean => {
     const connection = live.get(chargerId)
     if (connection == null) return false
 
-    const run = createCommandRunner({ db, chargerId, ask: connection.ask, now })
+    const run = createCommandRunner({ db, chargerId, ask: connection.ask, now, onResolved })
     // Deliberately not awaited: onboarding is a conversation lasting several
     // round trips, and neither a BootNotification reply nor an HTTP response
     // may wait on a charger answering.

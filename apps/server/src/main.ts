@@ -28,6 +28,10 @@ const opened = openDatabase(DATABASE_FILE)
 applyMigrations(opened.db)
 
 const app = Fastify({
+  // An SSE stream is a response that never ends, and close() waits for open
+  // connections: without this, one browser with the fleet page open would make
+  // the process hang on SIGINT until that tab was closed.
+  forceCloseConnections: true,
   logger: {
     transport: {
       target: 'pino-pretty',

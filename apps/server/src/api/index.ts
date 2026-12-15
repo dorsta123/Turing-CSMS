@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 
 import { approvalRoutes } from './approvals.js'
 import { chargerRoutes } from './chargers.js'
+import { eventRoutes } from './events.js'
 import type { ApiDeps } from './deps.js'
 import { settingsRoutes } from './settings.js'
 
@@ -19,4 +20,5 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDeps): Promise<
   await app.register(chargerRoutes(deps))
   await app.register(approvalRoutes(deps))
   await app.register(settingsRoutes(deps))
+  await app.register(eventRoutes(deps))
 }

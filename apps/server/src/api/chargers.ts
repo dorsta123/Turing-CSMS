@@ -3,7 +3,13 @@ import type { FastifyInstance } from 'fastify'
 
 import { chargerRepo, configKeyRepo, connectorRepo } from '../db/repo/index.js'
 import { createCharger } from '../registry/create.js'
+import { reissueAuthKey } from '../registry/reissue.js'
 import { type ApiDeps, lookupCharger } from './deps.js'
+
+/** Never thrown: see where it is used. */
+const gone = (identity: string): never => {
+  throw new Error(`charger '${identity}' was found and then was not`)
+}
 import { badRequest, conflict } from './problem.js'
 
 /**
@@ -32,6 +38,26 @@ export const chargerRoutes = (deps: ApiDeps) => async (app: FastifyInstance): Pr
     }
   })
 
+  app.post('/api/chargers/:identity/auth-key', (request, reply) => {
+    const found = lookupCharger(db, reply, (request.params as { identity?: unknown }).identity)
+    if (!found.ok) return found.problem
+
+    // The lookup proved the row exists and nothing between the two can remove
+    // it: one process, one writer. Narrowing, not a case.
+    const reissued =
+      reissueAuthKey({ db, newAuthKey: deps.newAuthKey }, found.charger.identity) ??
+      gone(found.charger.identity)
+
+    // Same shape as creation, because it is the same event from the
+    // operator's side: here is the key, once, and nowhere else.
+    return {
+      identity: reissued.charger.identity,
+      authKey: reissued.authKey,
+      websocketUrl: deps.websocketUrlFor(reissued.charger.identity),
+      charger: reissued.charger,
+    }
+  })
+
   app.post('/api/chargers', (request, reply) => {
     const parsed = createChargerSchema.safeParse(request.body ?? {})
     if (!parsed.success) {
@@ -45,6 +71,10 @@ export const chargerRoutes = (deps: ApiDeps) => async (app: FastifyInstance): Pr
       // the charger that already exists.
       return conflict(reply, `a charger called '${parsed.data.identity}' already exists`)
     }
+
+    // Announced before the response: a browser that created it and one that
+    // merely had the fleet open should learn of it in the same moment.
+    deps.announceCharger?.(created.charger)
 
     void reply.code(201)
     const body: CreatedChargerResponse & { charger: typeof created.charger } = {
