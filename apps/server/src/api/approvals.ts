@@ -1,3 +1,4 @@
+import type { ApprovalResponse, Problem, RejectionResponse } from '@turing/shared'
 import type { FastifyInstance } from 'fastify'
 
 import { approveCharger, rejectCharger } from '../onboarding/approve.js'
@@ -19,7 +20,7 @@ const gone = (identity: string): never => {
 export const approvalRoutes = (deps: ApiDeps) => async (app: FastifyInstance): Promise<void> => {
   const { db, onboardNow } = deps
 
-  app.post('/api/chargers/:identity/approve', (request, reply) => {
+  app.post('/api/chargers/:identity/approve', (request, reply): ApprovalResponse | Problem => {
     const found = lookupCharger(db, reply, (request.params as { identity?: unknown }).identity)
     if (!found.ok) return found.problem
 
@@ -40,7 +41,7 @@ export const approvalRoutes = (deps: ApiDeps) => async (app: FastifyInstance): P
     }
   })
 
-  app.post('/api/chargers/:identity/reject', (request, reply) => {
+  app.post('/api/chargers/:identity/reject', (request, reply): RejectionResponse | Problem => {
     const found = lookupCharger(db, reply, (request.params as { identity?: unknown }).identity)
     if (!found.ok) return found.problem
 

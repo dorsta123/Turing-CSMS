@@ -1,4 +1,4 @@
-import { settingsSchema } from '@turing/shared'
+import { type Problem, type Settings, settingsSchema } from '@turing/shared'
 import type { FastifyInstance } from 'fastify'
 
 import { settingsRepo } from '../db/repo/index.js'
@@ -15,9 +15,9 @@ import { badRequest } from './problem.js'
 export const settingsRoutes = (deps: ApiDeps) => async (app: FastifyInstance): Promise<void> => {
   const { db } = deps
 
-  app.get('/api/settings', () => settingsRepo.readSettings(db))
+  app.get('/api/settings', (): Settings => settingsRepo.readSettings(db))
 
-  app.patch('/api/settings', (request, reply) => {
+  app.patch('/api/settings', (request, reply): Settings | Problem => {
     const parsed = settingsSchema.partial().safeParse(request.body ?? {})
     if (!parsed.success) {
       return badRequest(reply, parsed.error, 'those are not settings that can be changed')
