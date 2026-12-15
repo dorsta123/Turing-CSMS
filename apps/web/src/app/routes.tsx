@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 
 import { ChargerDetail } from '../screens/ChargerDetail.js'
 import { Fleet } from '../screens/Fleet.js'
+import { NewCharger } from '../screens/NewCharger.js'
 import { NotFound } from '../screens/NotFound.js'
 import { Settings } from '../screens/Settings.js'
 import { Layout } from './Layout.js'
@@ -28,6 +29,11 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { index: true, element: <Fleet /> },
+      // react-router ranks a static segment above a dynamic one, so this wins
+      // over `chargers/:identity` whatever order they are written in. The cost
+      // is that a charger named exactly `new` — which the identity pattern
+      // permits — would have no screen of its own.
+      { path: 'chargers/new', element: <NewCharger /> },
       { path: 'chargers/:identity', element: <ChargerDetail /> },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <NotFound /> },
