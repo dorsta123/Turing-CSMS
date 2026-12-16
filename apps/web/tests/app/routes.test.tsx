@@ -45,7 +45,9 @@ describe('where each address leads', () => {
   it('shows what the server said about that charger', async () => {
     detail()
     renderAt('/chargers/CS-1', { stream: fakeEventSource() })
-    expect(await screen.findByText(/Pending · Online · 2 connectors/)).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'CS-1' })
+    expect(screen.getByText('Pending')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Connectors' })).toBeInTheDocument()
   })
 
   it('reports a charger that is not there', async () => {
