@@ -1,5 +1,6 @@
 import { heartbeatHandler } from '../ocpp/handler-heartbeat.js'
 import type { HandlerTable } from '../ocpp/handlers.js'
+import { meterValuesHandler } from '../ocpp/handler-meter-values.js'
 import { type BootOptions, registryBootHandler } from './boot.js'
 import { type StatusOptions, registryStatusHandler } from './status.js'
 
@@ -18,4 +19,5 @@ export const registryHandlers = (options: RegistryHandlerOptions): HandlerTable 
     ['BootNotification', registryBootHandler(options)],
     ['Heartbeat', heartbeatHandler({ now: options.now })],
     ['StatusNotification', registryStatusHandler(options)],
+    ['MeterValues', meterValuesHandler()],
   ])

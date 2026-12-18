@@ -27,6 +27,46 @@ const openDetail = async (body = detailBody(), stream: FakeEventSource = fakeEve
   return { fetchMock, stream, ...rendered }
 }
 
+describe('the tabs', () => {
+  const tabs = () => within(screen.getByRole('navigation', { name: 'Charger' }))
+
+  it('opens on the overview, with the charger’s details', async () => {
+    await openDetail()
+    expect(tabs().getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    expect(tabs().getByRole('link', { name: 'Remote commands' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('region', { name: 'Details' })).toBeInTheDocument()
+  })
+
+  it('links each tab to its own address under the charger', async () => {
+    await openDetail()
+    expect(tabs().getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/chargers/CS-1')
+    expect(tabs().getByRole('link', { name: 'Remote commands' })).toHaveAttribute(
+      'href',
+      '/chargers/CS-1/commands'
+    )
+  })
+
+  it('switches to remote commands without fetching the charger again', async () => {
+    const user = userEvent.setup()
+    const { fetchMock, router } = await openDetail()
+
+    await user.click(tabs().getByRole('link', { name: 'Remote commands' }))
+
+    expect(router.state.location.pathname).toBe('/chargers/CS-1/commands')
+    expect(screen.getByRole('region', { name: 'Remote commands' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Details' })).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the charger and its state in view on every tab', async () => {
+    stubFetch(detailBody({ registrationStatus: 'Pending' }))
+    renderAt('/chargers/CS-1/commands', { stream: fakeEventSource() })
+    expect(await screen.findByRole('heading', { name: 'CS-1' })).toBeInTheDocument()
+    expect(screen.getByText('Pending')).toBeInTheDocument()
+    expect(tabs().getByRole('link', { name: 'Remote commands' })).toHaveAttribute('aria-current', 'page')
+  })
+})
+
 describe('the header', () => {
   it('shows what the charger said it is', async () => {
     await openDetail()
@@ -218,6 +258,45 @@ describe('the live frame log', () => {
     ...overrides,
   })
 
+  const frames = () => within(screen.getByRole('region', { name: 'Live frames' }))
+
+  it('keeps its frames when the operator switches tab and back', async () => {
+    const user = userEvent.setup()
+    const { stream } = await openDetail()
+    const tabs = within(screen.getByRole('navigation', { name: 'Charger' }))
+
+    await user.click(tabs.getByRole('link', { name: 'Remote commands' }))
+    // Sent while the overview is not on screen: the case that used to be lost.
+    act(() => void stream.emit(aFrame({ raw: '[2,"7","StatusNotification",{}]', action: 'StatusNotification' })))
+    await user.click(tabs.getByRole('link', { name: 'Overview' }))
+
+    expect(frames().getByText('StatusNotification')).toBeInTheDocument()
+  })
+
+  it('shows the same frames on the remote commands tab', async () => {
+    const user = userEvent.setup()
+    const { stream } = await openDetail()
+    act(() => void stream.emit(aFrame()))
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Charger' })).getByRole('link', { name: 'Remote commands' })
+    )
+    expect(screen.getByRole('region', { name: 'Remote commands' })).toBeInTheDocument()
+    expect(frames().getByText('Heartbeat')).toBeInTheDocument()
+  })
+
+  it('lists newest first, and oldest first on request', async () => {
+    const user = userEvent.setup()
+    const { stream } = await openDetail()
+    act(() => void stream.emit(aFrame({ at: '2026-12-15T12:00:02.000Z', raw: '[2,"2","Heartbeat",{}]', action: 'Heartbeat' })))
+    act(() => void stream.emit(aFrame({ at: '2026-12-15T12:00:01.000Z', raw: '[2,"1","BootNotification",{}]', action: 'BootNotification' })))
+    expect(within(frames().getByRole('group', { name: 'Order' })).getByRole('button', { name: 'Newest first' }))
+      .toHaveAttribute('aria-pressed', 'true')
+    expect(frames().getAllByText(/^(Heartbeat|BootNotification)$/).map(n => n.textContent)).toEqual(['Heartbeat', 'BootNotification'])
+
+    await user.click(frames().getByRole('button', { name: 'Oldest first' }))
+    expect(frames().getAllByText(/^(Heartbeat|BootNotification)$/).map(n => n.textContent)).toEqual(['BootNotification', 'Heartbeat'])
+  })
+
   it('starts empty, and says there is no history', async () => {
     await openDetail()
     expect(screen.getByText(/no history to replay/)).toBeInTheDocument()
@@ -236,7 +315,7 @@ describe('the live frame log', () => {
     // Scoped to the log: `Accepted` is also this charger's registration status,
     // and a bare query would be satisfied by the badge in the header.
     const log = within(screen.getByRole('region', { name: 'Live frames' }))
-    expect(await screen.findByText('12:34:56')).toBeInTheDocument()
+    expect(await screen.findByText('12:34:56.000')).toBeInTheDocument()
     expect(log.getByText('Accepted')).toBeInTheDocument()
     expect(log.getByText('12 ms')).toBeInTheDocument()
   })

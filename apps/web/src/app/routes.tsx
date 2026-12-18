@@ -1,6 +1,8 @@
 import type { RouteObject } from 'react-router'
 
+import { ChargerCommands } from '../screens/ChargerCommands.js'
 import { ChargerDetail } from '../screens/ChargerDetail.js'
+import { ChargerOverview } from '../screens/ChargerOverview.js'
 import { Fleet } from '../screens/Fleet.js'
 import { NewCharger } from '../screens/NewCharger.js'
 import { NotFound } from '../screens/NotFound.js'
@@ -34,7 +36,14 @@ export const routes: RouteObject[] = [
       // is that a charger named exactly `new` — which the identity pattern
       // permits — would have no screen of its own.
       { path: 'chargers/new', element: <NewCharger /> },
-      { path: 'chargers/:identity', element: <ChargerDetail /> },
+      {
+        path: 'chargers/:identity',
+        element: <ChargerDetail />,
+        children: [
+          { index: true, element: <ChargerOverview /> },
+          { path: 'commands', element: <ChargerCommands /> },
+        ],
+      },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <NotFound /> },
     ],

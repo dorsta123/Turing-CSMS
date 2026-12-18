@@ -11,6 +11,31 @@ interface ReportedKey {
 }
 
 /**
+ * The keys a GetConfiguration answer reports, in the shape we store them.
+ *
+ * Entries with no usable key are dropped rather than refused: one malformed
+ * entry from a charger is no reason to discard the forty good ones beside it.
+ */
+export const reportedKeysOf = (
+  payload: Record<string, unknown>
+): { key: string, value: string | undefined, readonly: boolean }[] => {
+  const reported = Array.isArray(payload.configurationKey)
+    ? (payload.configurationKey as ReportedKey[])
+    : []
+  return reported.flatMap(entry =>
+    typeof entry?.key === 'string' && entry.key.length > 0
+      ? [
+          {
+            key: entry.key,
+            value: typeof entry.value === 'string' ? entry.value : undefined,
+            readonly: entry.readonly === true,
+          },
+        ]
+      : []
+  )
+}
+
+/**
  * Read every configuration key the charger has and store it.
  *
  * The request carries no `key` list on purpose: with none, the charger returns
@@ -29,26 +54,7 @@ export const readAllConfig = async (
     return false
   }
 
-  const reported = Array.isArray(result.payload.configurationKey)
-    ? (result.payload.configurationKey as ReportedKey[])
-    : []
-
-  configKeyRepo.recordConfigKeys(
-    db,
-    chargerId,
-    reported.flatMap(entry =>
-      typeof entry?.key === 'string' && entry.key.length > 0
-        ? [
-            {
-              key: entry.key,
-              value: typeof entry.value === 'string' ? entry.value : undefined,
-              readonly: entry.readonly === true,
-            },
-          ]
-        : []
-    ),
-    at
-  )
+  configKeyRepo.recordConfigKeys(db, chargerId, reportedKeysOf(result.payload), at)
   return true
 }
 

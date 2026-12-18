@@ -38,7 +38,9 @@ export const FrameLine = ({ event, expanded, onToggle }: FrameLineProps) => (
         {ARROW[event.direction]}
       </span>
       <span className="sr-only">{event.direction === 'in' ? 'from charger' : 'to charger'}</span>
-      <span className={`w-16 shrink-0 text-neutral-400 ${wire}`}>{event.at.slice(11, 19)}</span>
+      {/* To the millisecond: a call and its answer usually share a second, and
+          without the rest the log's order would look arbitrary. */}
+      <span className={`w-24 shrink-0 text-neutral-400 ${wire}`}>{event.at.slice(11, 23)}</span>
       <span className="grow text-sm font-medium">{event.action ?? 'frame'}</span>
       {event.outcome != null && (
         <span className={`text-xs ${OUTCOME_COLOUR[event.outcome] ?? 'text-neutral-500'}`}>

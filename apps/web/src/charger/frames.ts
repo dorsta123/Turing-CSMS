@@ -32,8 +32,9 @@ export const emptyLog = (): FrameLog => ({ entries: [], nextId: 1 })
  * no charger, because a gap in the stream is a gap in this log too, and a log
  * that silently skips lines is worse than one that admits it skipped them.
  *
- * Newest first because that is where an operator looks: a log that appended
- * would need scrolling to its end after every frame.
+ * Kept newest first, by timestamp, because that is where an operator looks: a
+ * log that appended would need scrolling to its end after every frame. The
+ * screen can show it the other way up; the order held here is one order.
  */
 export const appendEvent = (log: FrameLog, identity: string, event: CsmsEvent): FrameLog => {
   const entry = ((): LogEntry | undefined => {
@@ -49,9 +50,31 @@ export const appendEvent = (log: FrameLog, identity: string, event: CsmsEvent): 
   if (entry == null) return log
 
   return {
-    entries: [entry, ...log.entries].slice(0, LOG_CAPACITY),
+    entries: insertByTime(log.entries, entry).slice(0, LOG_CAPACITY),
     nextId: log.nextId + 1,
   }
+}
+
+const timeOf = (entry: LogEntry): number =>
+  Date.parse(entry.kind === 'frame' ? entry.event.at : entry.at)
+
+/**
+ * Put an entry where its timestamp says, newest first.
+ *
+ * By the server's timestamp rather than by arrival, because the two can
+ * disagree — a stream that falls behind delivers a burst at once. Equal
+ * timestamps keep arrival order, the later arrival above, which is the only
+ * order left to go on. An entry with no readable timestamp goes on top, as
+ * arrival order would have put it, rather than sinking to the bottom.
+ *
+ * The capacity trim after this then forgets the oldest by time, not the
+ * earliest to arrive.
+ */
+const insertByTime = (entries: readonly LogEntry[], entry: LogEntry): LogEntry[] => {
+  const at = timeOf(entry)
+  const index = Number.isNaN(at) ? 0 : entries.findIndex(held => !(timeOf(held) > at))
+  const position = index === -1 ? entries.length : index
+  return [...entries.slice(0, position), entry, ...entries.slice(position)]
 }
 
 /**

@@ -179,7 +179,7 @@ describe('every inbound frame counts as being seen', () => {
     await listen()
     const client = await connect()
     clock = new Date('2026-12-12T13:40:00.000Z')
-    client.send([2, '1', 'MeterValues', { connectorId: 1, meterValue: [] }])
+    client.send([2, '1', 'Authorize', { idTag: 'TAG-1' }])
     await client.waitFor(f => f[1] === '1')
     expect(charger()?.lastSeenAt).toBe('2026-12-12T13:40:00.000Z')
   })

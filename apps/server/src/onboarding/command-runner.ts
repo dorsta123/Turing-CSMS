@@ -16,6 +16,12 @@ export interface CommandResult {
 
 export interface RunOptions {
   readonly onboardingRunId?: string
+  /**
+   * Told the command's row id as soon as it is queued — synchronously, before
+   * the call returns its promise — so an HTTP handler can answer with the id
+   * without waiting for the charger, or for the calls queued ahead of it.
+   */
+  readonly onQueued?: (commandId: number) => void
 }
 
 export type CommandRunner = (
@@ -77,15 +83,22 @@ export const createCommandRunner = (options: RunnerOptions): CommandRunner => {
   let queue: Promise<unknown> = Promise.resolve()
 
   return async (action, payload = {}, runOptions = {}) => {
+    // Opened at queue time, not when the call goes out, and before anything is
+    // awaited: the id exists the moment the command does, and a command stuck
+    // behind a slow one is visibly Pending rather than invisible.
+    const commandId = commandRepo.openCommand(db, {
+      chargerId,
+      action,
+      requestPayload: payload,
+      onboardingRunId: runOptions.onboardingRunId,
+      at: now(),
+    })
+    runOptions.onQueued?.(commandId)
+
     const run = async (): Promise<CommandResult> => {
+      // Timed from when the call goes out: time spent queued is ours, not the
+      // charger's, and durationMs is read as how long the charger took.
       const startedAt = now()
-      const commandId = commandRepo.openCommand(db, {
-        chargerId,
-        action,
-        requestPayload: payload,
-        onboardingRunId: runOptions.onboardingRunId,
-        at: startedAt,
-      })
 
       const finish = (result: Omit<CommandResult, 'commandId'>): CommandResult => {
         const at = now()

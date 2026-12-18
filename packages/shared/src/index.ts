@@ -9,6 +9,7 @@
 export * from './domain/statuses.js'
 export * from './domain/records.js'
 export * from './dto/chargers.js'
+export * from './dto/commands.js'
 export * from './dto/events.js'
 export * from './dto/problem.js'
 export * from './dto/responses.js'

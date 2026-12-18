@@ -5,6 +5,7 @@ import type { Db } from '../db/open.js'
 import type { EventBus } from '../events/bus.js'
 import { chargerRepo } from '../db/repo/index.js'
 import type { ChargerRow } from '../db/schema/index.js'
+import type { CommandRunner } from '../onboarding/command-runner.js'
 import { badRequest, notFound } from './problem.js'
 
 /**
@@ -22,6 +23,11 @@ export interface ApiDeps {
    * which is what an API running without a listener does.
    */
   readonly onboardNow?: (chargerId: number) => boolean
+  /**
+   * The command queue to a charger connected right now, or undefined when it
+   * is not. Absent means no charger can be reached, as with `onboardNow`.
+   */
+  readonly commandRunnerFor?: (chargerId: number) => CommandRunner | undefined
   /** Overridable so a test can assert on a known key. */
   readonly newAuthKey?: () => string
   /** The address an operator types into this charger's configuration page. */

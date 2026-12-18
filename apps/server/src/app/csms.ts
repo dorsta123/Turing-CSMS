@@ -122,6 +122,7 @@ export const startCsms = async (options: CsmsOptions): Promise<Csms> => {
       events: bus,
       announceCharger: publisher.chargerUpdatedFrom,
       onboardNow: onboarding.onboardNow,
+      commandRunnerFor: onboarding.runnerFor,
     },
     close: async () => {
       watchdog.stop()
