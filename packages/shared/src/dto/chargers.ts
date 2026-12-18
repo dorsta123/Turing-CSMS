@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { HEARTBEAT_INTERVAL_MAX_S, HEARTBEAT_INTERVAL_MIN_S } from './commands.js'
+
 /**
  * An OCPP identity has to survive a URL path segment and a Basic-auth
  * username, which rules out three things:
@@ -33,7 +35,12 @@ export const createChargerSchema = z.object({
    * the charger has ever spoken.
    */
   connectorCount: z.number().int().min(1).max(64).default(1),
-  heartbeatIntervalS: z.number().int().min(10).max(86_400).default(300),
+  heartbeatIntervalS: z
+    .number()
+    .int()
+    .min(HEARTBEAT_INTERVAL_MIN_S)
+    .max(HEARTBEAT_INTERVAL_MAX_S)
+    .default(300),
 })
 
 export type CreateChargerInput = z.infer<typeof createChargerSchema>

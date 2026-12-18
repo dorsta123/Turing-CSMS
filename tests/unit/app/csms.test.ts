@@ -444,3 +444,88 @@ describe('the settings an operator can change', () => {
     await expect(connect('CS-b', 'pw-b')).rejects.toMatchObject({ failure: { status: 401 } })
   })
 })
+
+describe('an operator triggering a message', () => {
+  const booted = async (): Promise<FakeChargePoint> => {
+    const { authKey } = await createViaApi('CS-1', { connectorCount: 2 })
+    const charger = await connect('CS-1', authKey)
+    beCooperative(charger)
+    charger.send([2, 'b1', 'BootNotification', BOOT])
+    await charger.waitFor(f => f[1] === 'b1')
+    return charger
+  }
+
+  const trigger = async (payload: Record<string, unknown>) =>
+    await app.inject({
+      method: 'POST',
+      url: '/api/chargers/CS-1/commands',
+      payload: { action: 'TriggerMessage', payload },
+    })
+
+  const commandOf = (id: number) => commandRepo.findCommand(opened.db, id)
+
+  it('asks the charger for exactly that message, on that connector', async () => {
+    const charger = await booted()
+    const response = await trigger({ requestedMessage: 'StatusNotification', connectorId: 2 })
+    expect(response.statusCode).toBe(202)
+
+    const call = await charger.waitFor(f => f[0] === 2 && f[2] === 'TriggerMessage')
+    expect(call[3]).toEqual({ requestedMessage: 'StatusNotification', connectorId: 2 })
+    await settle(() => commandOf(response.json().commandId)?.status === 'Accepted', 'the trigger to resolve')
+    await charger.close()
+  })
+
+  it('records a charger that refuses it, in its own words', async () => {
+    const { authKey } = await createViaApi('CS-1')
+    const charger = await connect('CS-1', authKey)
+    charger.send([2, 'b1', 'BootNotification', BOOT])
+    await charger.waitFor(f => f[1] === 'b1')
+    charger.socket.on('message', data => {
+      const frame = JSON.parse(data.toString()) as unknown[]
+      if (frame[0] === 2) charger.send([3, frame[1], { status: 'NotImplemented' }])
+    })
+
+    const { commandId } = (await trigger({ requestedMessage: 'MeterValues' })).json()
+
+    await settle(() => commandOf(commandId)?.status !== 'Pending', 'the trigger to resolve')
+    expect(JSON.parse(commandOf(commandId)?.responsePayload ?? '{}')).toEqual({ status: 'NotImplemented' })
+    await charger.close()
+  })
+
+  it('answers the MeterValues the charger then sends', async () => {
+    const charger = await booted()
+    charger.send([2, 'm1', 'MeterValues', {
+      connectorId: 1,
+      meterValue: [{ timestamp: '2026-12-18T00:00:00.000Z', sampledValue: [{ value: '1234' }] }],
+    }])
+    // An empty CALLRESULT, not a NotSupported CALLERROR.
+    expect(await charger.waitFor(f => f[1] === 'm1')).toEqual([3, 'm1', {}])
+    await charger.close()
+  })
+
+  it('keeps one queue when the triggered BootNotification arrives', async () => {
+    const charger = await booted()
+    const first = (await trigger({ requestedMessage: 'BootNotification' })).json().commandId as number
+    await settle(() => commandOf(first)?.status === 'Accepted', 'the trigger to resolve')
+
+    // The charger boots again on the same socket, as it was asked to.
+    charger.send([2, 'b2', 'BootNotification', BOOT])
+    await charger.waitFor(f => f[1] === 'b2')
+
+    // Commands still reach it, through the runner it already had.
+    const second = (await trigger({ requestedMessage: 'Heartbeat' })).json().commandId as number
+    await settle(() => commandOf(second)?.status === 'Accepted', 'the second trigger to resolve')
+    await charger.close()
+  })
+
+  it.each([
+    ['a message it may not ask for', { requestedMessage: 'FirmwareStatusNotification' }],
+    ['a negative connector', { requestedMessage: 'StatusNotification', connectorId: -1 }],
+    ['no message at all', {}],
+  ])('refuses %s, and sends nothing', async (_, payload) => {
+    const charger = await booted()
+    expect((await trigger(payload)).statusCode).toBe(400)
+    expect(charger.received.some(f => f[0] === 2 && f[2] === 'TriggerMessage')).toBe(false)
+    await charger.close()
+  })
+})

@@ -2,7 +2,11 @@ import type { Db } from '../db/open.js'
 import { chargerRepo } from '../db/repo/index.js'
 import type { Connection } from '../ocpp/connections.js'
 import type { Caller } from '../ocpp/outbound.js'
-import { type RunnerOptions, createCommandRunner } from '../onboarding/command-runner.js'
+import {
+  type CommandRunner,
+  type RunnerOptions,
+  createCommandRunner,
+} from '../onboarding/command-runner.js'
 import { type OnboardingReport, runOnboarding } from '../onboarding/sequence.js'
 
 export interface OnboardingHookOptions {
@@ -28,31 +32,54 @@ export interface OnboardingHookOptions {
  */
 export const onboardingHook = (options: OnboardingHookOptions) => {
   const { db, now, onReport, onFailed, onResolved } = options
-  const live = new Map<number, { identity: string, ask: Caller }>()
+  const live = new Map<number, { connection: Connection, identity: string, run: CommandRunner }>()
 
   const start = (chargerId: number): boolean => {
     const connection = live.get(chargerId)
     if (connection == null) return false
 
-    const run = createCommandRunner({ db, chargerId, ask: connection.ask, now, onResolved })
     // Deliberately not awaited: onboarding is a conversation lasting several
     // round trips, and neither a BootNotification reply nor an HTTP response
     // may wait on a charger answering.
-    void runOnboarding({ db, now, onReport }, chargerId, run).catch((cause: unknown) => {
+    void runOnboarding({ db, now, onReport }, chargerId, connection.run).catch((cause: unknown) => {
       onFailed?.(connection.identity, cause)
     })
     return true
   }
 
   return {
-    /** Remember a charger we can talk to. */
+    /**
+     * Remember a charger we can talk to.
+     *
+     * One runner per connection, shared by onboarding and by operator
+     * commands, because the runner is the queue (§6.4): two runners for one
+     * charger would be two queues, and a command could then overlap an
+     * onboarding call — the very thing the queue exists to prevent.
+     *
+     * Called on every BootNotification, and a charger can send another on the
+     * same socket — when an operator triggers one, for instance. That keeps the
+     * runner it has, rather than starting a second queue beside calls still
+     * waiting in the first.
+     */
     attach: (connection: Connection, ask: Caller): void => {
       if (connection.chargerId === 0) return
-      live.set(connection.chargerId, { identity: connection.identity, ask })
+      if (live.get(connection.chargerId)?.connection === connection) return
+      live.set(connection.chargerId, {
+        connection,
+        identity: connection.identity,
+        run: createCommandRunner({ db, chargerId: connection.chargerId, ask, now, onResolved }),
+      })
     },
 
+    /**
+     * Forget a charger's connection — that one only. When a charger reconnects
+     * before its old socket has finished closing, the old close must not take
+     * the new connection's runner with it.
+     */
     detach: (connection: Connection): void => {
-      live.delete(connection.chargerId)
+      if (live.get(connection.chargerId)?.connection === connection) {
+        live.delete(connection.chargerId)
+      }
     },
 
     /** After a BootNotification: configure the charger if it is waiting for it. */
@@ -65,5 +92,8 @@ export const onboardingHook = (options: OnboardingHookOptions) => {
 
     /** For the approve route: run now if the charger is on the line. */
     onboardNow: start,
+
+    /** The queue to a charger on the line, or undefined when it is not. */
+    runnerFor: (chargerId: number): CommandRunner | undefined => live.get(chargerId)?.run,
   }
 }

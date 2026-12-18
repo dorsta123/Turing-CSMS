@@ -16,7 +16,7 @@
     "@turing/shared": "workspace:*",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
-    "better-sqlite3": "^11.7.0",
+    "better-sqlite3": "^12.11.1",
     "drizzle-orm": "^0.38.2",
     "fastify": "^5.2.0",
     "ws": "^8.18.0",

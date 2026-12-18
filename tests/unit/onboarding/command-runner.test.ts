@@ -36,6 +36,35 @@ const answering = (reply: Record<string, unknown> | ((action: string) => unknown
     return await Promise.resolve(value as Record<string, unknown>)
   }
 
+describe('queueing a call', () => {
+  it('records it and reports its id at once, even behind a call still waiting', async () => {
+    let release: (() => void) | undefined
+    const run = runnerFor(async action => {
+      asked.push({ action, payload: {} })
+      if (action === 'Reset') await new Promise<void>(resolve => { release = resolve })
+      return { status: 'Accepted' }
+    })
+
+    const first = run('Reset', { type: 'Soft' })
+    let queuedId: number | undefined
+    const second = run('ClearCache', {}, { onQueued: id => { queuedId = id } })
+
+    // Synchronously, before anything was awaited: the id exists while the
+    // call is still stuck behind the first one, and so does its row.
+    expect(queuedId).toBeTypeOf('number')
+    expect(commandRepo.findCommand(opened.db, queuedId as number)?.status).toBe('Pending')
+
+    // Once everything runnable has run, the first call is out and the second
+    // is still waiting its turn.
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(asked.map(a => a.action)).toEqual(['Reset'])
+
+    release?.()
+    expect((await second).commandId).toBe(queuedId)
+    await first
+  })
+})
+
 describe('sending a call', () => {
   it('passes the action and payload through', async () => {
     const run = runnerFor(answering({ status: 'Accepted' }))
