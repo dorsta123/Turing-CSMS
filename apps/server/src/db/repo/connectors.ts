@@ -90,6 +90,21 @@ export const listConnectors = (db: Db, chargerId: number): ConnectorRecord[] =>
     .all()
     .map(toRecord)
 
+/**
+ * Every connector of every charger, for the fleet table.
+ *
+ * One query rather than one per charger: a fleet of fifty would otherwise be
+ * fifty statements per page load, and the whole table is a few hundred rows on
+ * a local file.
+ */
+export const listAllConnectors = (db: Db): ConnectorRecord[] =>
+  db
+    .select()
+    .from(connectors)
+    .orderBy(connectors.chargerId, connectors.connectorNumber)
+    .all()
+    .map(toRecord)
+
 export const findConnector = (
   db: Db,
   chargerId: number,

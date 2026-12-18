@@ -12,12 +12,23 @@ export interface ConnectorMismatch {
   readonly reported: number
 }
 
+/** What a charger just said about one of its connectors. */
+export interface ConnectorStatusReport {
+  readonly chargerId: number
+  readonly identity: string
+  readonly connectorNumber: number
+  readonly status: ConnectorStatus
+  readonly errorCode: string
+}
+
 export interface StatusOptions {
   readonly db: Db
   readonly now?: () => Date
   readonly onSkew?: SkewReporter
   /** Called when a charger reports a connector the operator never entered. */
   readonly onMismatch?: (mismatch: ConnectorMismatch) => void
+  /** Called after the report is stored, with what was stored. */
+  readonly onStatus?: (report: ConnectorStatusReport) => void
 }
 
 const text = (payload: Record<string, unknown>, key: string): string | undefined => {
@@ -40,7 +51,7 @@ const text = (payload: Record<string, unknown>, key: string): string | undefined
  * than the report being dropped.
  */
 export const registryStatusHandler = (options: StatusOptions): Handler => {
-  const { db, now = () => new Date(), onSkew, onMismatch } = options
+  const { db, now = () => new Date(), onSkew, onMismatch, onStatus } = options
 
   return (payload: Record<string, unknown>, context: HandlerContext) => {
     const received = now()
@@ -60,6 +71,14 @@ export const registryStatusHandler = (options: StatusOptions): Handler => {
       vendorErrorCode: text(payload, 'vendorErrorCode'),
       reportedAt,
       receivedAt: received,
+    })
+
+    onStatus?.({
+      chargerId: context.connection.chargerId,
+      identity: context.identity,
+      connectorNumber,
+      status: payload.status as ConnectorStatus,
+      errorCode: payload.errorCode as string,
     })
 
     const charger = chargerRepo.findChargerById(db, context.connection.chargerId)

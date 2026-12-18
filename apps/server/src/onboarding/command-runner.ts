@@ -43,6 +43,12 @@ export interface RunnerOptions {
   readonly chargerId: number
   readonly ask: Caller
   readonly now?: () => Date
+  /** Called once a call has been recorded as finished, however it finished. */
+  readonly onResolved?: (result: CommandResult & {
+    readonly action: string
+    readonly chargerId: number
+    readonly durationMs: number
+  }) => void
 }
 
 /**
@@ -64,7 +70,7 @@ export interface RunnerOptions {
  * why the queue chains on settlement.
  */
 export const createCommandRunner = (options: RunnerOptions): CommandRunner => {
-  const { db, chargerId, ask, now = () => new Date() } = options
+  const { db, chargerId, ask, now = () => new Date(), onResolved } = options
 
   // The tail of the queue. Each call chains onto the previous one's
   // settlement, so nothing starts until the call before it has finished.
@@ -83,14 +89,18 @@ export const createCommandRunner = (options: RunnerOptions): CommandRunner => {
 
       const finish = (result: Omit<CommandResult, 'commandId'>): CommandResult => {
         const at = now()
+        const durationMs = at.getTime() - startedAt.getTime()
         commandRepo.resolveCommand(db, commandId, {
           status: result.status,
           responsePayload: result.status === 'Error' ? undefined : result.payload,
           errorCode: result.errorCode,
           errorDescription: result.errorDescription,
-          durationMs: at.getTime() - startedAt.getTime(),
+          durationMs,
           at,
         })
+        // After the row is written, never before: an operator told a command
+        // finished must be able to read it back.
+        onResolved?.({ ...result, commandId, action, chargerId, durationMs })
         return { ...result, commandId }
       }
 

@@ -1,7 +1,8 @@
-import { identitySchema } from '@turing/shared'
+import { type ChargerRecord, identitySchema } from '@turing/shared'
 import type { FastifyReply } from 'fastify'
 
 import type { Db } from '../db/open.js'
+import type { EventBus } from '../events/bus.js'
 import { chargerRepo } from '../db/repo/index.js'
 import type { ChargerRow } from '../db/schema/index.js'
 import { badRequest, notFound } from './problem.js'
@@ -25,6 +26,19 @@ export interface ApiDeps {
   readonly newAuthKey?: () => string
   /** The address an operator types into this charger's configuration page. */
   readonly websocketUrlFor: (identity: string) => string
+  /**
+   * Where live events come from. Absent means no stream: /api/events then
+   * holds the connection open and sends only keep-alives, which is honest —
+   * there is nothing to report rather than something withheld.
+   */
+  readonly events?: Pick<EventBus, 'subscribe'>
+  /**
+   * Announce that a charger changed, so open browsers see it without waiting
+   * for a poll. A narrow capability rather than the whole bus: these routes
+   * have exactly one thing to say.
+   */
+  readonly announceCharger?: (charger: ChargerRecord) => void
+  readonly now?: () => Date
 }
 
 /** Either the charger named in the path, or the reply that explains why not. */
