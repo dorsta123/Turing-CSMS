@@ -4,6 +4,7 @@ import { StreamIndicator } from './StreamIndicator.js'
 
 const NAV = [
   { to: '/', label: 'Fleet', end: true },
+  { to: '/sessions', label: 'Sessions', end: false },
   { to: '/settings', label: 'Settings', end: false },
 ] as const
 

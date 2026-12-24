@@ -21,8 +21,29 @@ const CONNECTION: Record<ConnectionStatus, string> = {
   Offline: 'bg-red-50 text-red-700 ring-red-200',
 }
 
-export const RegistrationBadge = ({ status }: { status: RegistrationStatus }) => (
-  <span className={`${BADGE} ${REGISTRATION[status]}`}>{status}</span>
+/**
+ * `Pending` means two different things, and the difference is the operator's.
+ *
+ * On its own it reads as "nobody has decided yet". But §4.2.1's `Pending` is
+ * also what an approved charger sits in while its configuration is written —
+ * and approval does not move the row off `Pending`, it only sets
+ * `needsOnboarding`. A charger waiting on a person and one waiting on its own
+ * setup looked identical, so an approved charger read as undecided and was
+ * offered for approval again.
+ *
+ * The colour is unchanged: both are amber, because both are unfinished. Only
+ * the word says which.
+ */
+export const RegistrationBadge = ({
+  status,
+  awaitingConfiguration = false,
+}: {
+  status: RegistrationStatus
+  awaitingConfiguration?: boolean
+}) => (
+  <span className={`${BADGE} ${REGISTRATION[status]}`}>
+    {status === 'Pending' && awaitingConfiguration ? 'Approved, configuring' : status}
+  </span>
 )
 
 export const ConnectionBadge = ({ status }: { status: ConnectionStatus }) => (

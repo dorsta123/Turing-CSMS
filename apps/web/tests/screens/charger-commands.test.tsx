@@ -1,6 +1,11 @@
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ChargerRecord, CommandRecord, ConfigKeyRecord } from '@turing/shared'
+import type {
+  ChargerRecord,
+  CommandRecord,
+  CommandResolution,
+  ConfigKeyRecord,
+} from '@turing/shared'
 import { describe, expect, it, vi } from 'vitest'
 
 import { callOf, jsonResponse, stubFetch } from '../helpers/fetch.js'
@@ -23,13 +28,17 @@ const aCommand = (overrides: Partial<CommandRecord> = {}): CommandRecord => ({
   createdAt: '2026-12-18T00:00:00.000Z',
   resolvedAt: '2026-12-18T00:00:00.040Z',
   durationMs: 40,
+  approvedAt: null,
+  approvedBy: null,
+  fulfilledAt: null,
+  ocppTransactionId: null,
   ...overrides,
 })
 
 const resolved = (
   stream: FakeEventSource,
   commandId = 7,
-  status: Exclude<CommandRecord['status'], 'Pending'> = 'Accepted'
+  status: CommandResolution = 'Accepted'
 ) =>
   act(() =>
     void stream.emit({
@@ -545,5 +554,21 @@ describe('a charger that is not connected', () => {
     expect(screen.getAllByRole('note')).toHaveLength(1)
     const commands = within(screen.getByRole('region', { name: 'Remote commands' }))
     for (const button of commands.getAllByRole('button')) expect(button).toBeDisabled()
+  })
+})
+
+describe('what the commands tab deliberately does not offer', () => {
+  it('has no start or stop control, because those live on the Sessions tab', async () => {
+    await openCommands()
+    const commands = within(screen.getByRole('region', { name: 'Remote commands' }))
+
+    // Starting and stopping a charge acts on something physically happening to
+    // somebody's car. Keeping them beside the configuration commands would
+    // train an operator to treat the two kinds of act alike.
+    for (const name of ['Remote start transaction', 'Remote stop transaction']) {
+      expect(commands.queryByRole('region', { name })).not.toBeInTheDocument()
+    }
+    expect(commands.queryByRole('button', { name: /start charge/i })).not.toBeInTheDocument()
+    expect(commands.queryByRole('button', { name: /stop charge/i })).not.toBeInTheDocument()
   })
 })

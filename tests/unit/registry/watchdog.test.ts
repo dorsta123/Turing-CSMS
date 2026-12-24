@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChargerRecord } from '@turing/shared'
 
 import type { OpenDatabase } from '../../../apps/server/src/db/open.js'
-import { chargerRepo } from '../../../apps/server/src/db/repo/index.js'
+import { chargerRepo, transactionRepo } from '../../../apps/server/src/db/repo/index.js'
 import {
   SWEEP_EVERY_MS,
   sweepForSilence,
   startWatchdog,
 } from '../../../apps/server/src/registry/watchdog.js'
+import { PROOF_GRACE_MS } from '../../../apps/server/src/registry/unproven.js'
 import { freshDb, seedCharger } from '../../helpers/db.js'
 
 let opened: OpenDatabase
@@ -235,5 +236,36 @@ describe('sweeping on a timer', () => {
 
   it('sweeps often enough to be worth having', () => {
     expect(SWEEP_EVERY_MS).toBeLessThanOrEqual(60_000)
+  })
+})
+
+/**
+ * The two sweeps share a timer deliberately.
+ *
+ * They answer the same kind of question — what have we stopped hearing about —
+ * and a second interval would be a second thing to tune for no gain.
+ */
+describe('the same sweep that notices silence', () => {
+  it('also gives up on a charge that was never proven', () => {
+    const chargerId = seedCharger(opened, { identity: 'CS-1' }).id
+    const announcedAt = new Date(AT.getTime() - PROOF_GRACE_MS - 1)
+    const id = transactionRepo.startTransaction(opened.db, {
+      chargerId,
+      connectorId: 1,
+      idTag: 'TAG-A',
+      meterStart: 1_000,
+      startedAt: announcedAt,
+      receivedAt: announcedAt,
+    })
+
+    const watchdog = startWatchdog({ db: opened.db, now: () => AT, sweepEveryMs: 60_000 })
+    // Marked Online *after* startWatchdog, which clears stale presence on the
+    // way up: a charger reconnecting after a restart is the only way one is
+    // Online at all, and an unproven charge is spared until that happens.
+    chargerRepo.updateCharger(opened.db, chargerId, { connectionStatus: 'Online' })
+    watchdog.sweep()
+    watchdog.stop()
+
+    expect(transactionRepo.findByOcppId(opened.db, id)?.status).toBe('Abandoned')
   })
 })

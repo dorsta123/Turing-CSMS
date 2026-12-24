@@ -2,16 +2,23 @@ import {
   type ChargerRecord,
   type CommandRecord,
   type ConfigKeyRecord,
-  MEASURANDS,
   configValueProblem,
 } from '@turing/shared'
 import { type FormEvent, useState } from 'react'
 
 import { useSendCommand } from '../query/commands.js'
-import { buttonPrimary, card, fieldLabel, input, subtle, wire } from '../ui/styles.js'
+import { RadioCards } from '../ui/RadioCards.js'
+import { buttonPrimary, card, fieldLabel, subtle } from '../ui/styles.js'
 import { exactTime } from '../ui/time.js'
 import { type Description, Outcome, TONE, responseOf, unanswered } from './CommandOutcome.js'
+import { ConfigValueEditor } from './ConfigValueEditor.js'
 import { CONFIG_KEYS, type ConfigKeySpec } from './config-keys.js'
+
+const KEY_OPTIONS = CONFIG_KEYS.map(spec => ({
+  value: spec.key,
+  label: spec.key,
+  description: spec.purpose,
+}))
 
 const describe = (command: CommandRecord, spec: ConfigKeySpec, value: string): Description => {
   const failed = unanswered(command)
@@ -36,31 +43,6 @@ const describe = (command: CommandRecord, spec: ConfigKeySpec, value: string): D
 /** A tooltip only: an unreadable timestamp loses the tooltip, not the screen. */
 const readAtTitle = (readAt: string): string | undefined =>
   Number.isNaN(Date.parse(readAt)) ? undefined : `read ${exactTime(readAt)}`
-
-const MeasurandsEditor = ({ value, onChange }: { value: string, onChange: (value: string) => void }) => {
-  const chosen = new Set(value === '' ? [] : value.split(','))
-  // Rebuilt in the spec's order whatever order they were ticked in, so the
-  // same choice is always the same string.
-  const toggle = (measurand: string) => {
-    const next = new Set(chosen)
-    if (next.has(measurand)) next.delete(measurand)
-    else next.add(measurand)
-    onChange(MEASURANDS.filter(m => next.has(m)).join(','))
-  }
-  return (
-    <fieldset>
-      <legend className={fieldLabel}>Measurands</legend>
-      <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
-        {MEASURANDS.map(measurand => (
-          <label key={measurand} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={chosen.has(measurand)} onChange={() => toggle(measurand)} />
-            <span className={wire}>{measurand}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
 
 /**
  * Change one configuration key on the charger (ChangeConfiguration, §5.3).
@@ -106,32 +88,14 @@ export const ChangeConfiguration = ({
       <p className={`mt-1 ${subtle}`}>Set a new value for one configuration key.</p>
 
       <form className="mt-4 space-y-4" onSubmit={onSubmit} noValidate>
-        <fieldset>
-          <legend className={fieldLabel}>Key</legend>
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {CONFIG_KEYS.map(option => (
-              <label
-                key={option.key}
-                className={`flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 ${
-                  selected === option.key ? 'border-neutral-900' : 'border-neutral-200 hover:border-neutral-300'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="change-configuration-key"
-                  value={option.key}
-                  checked={selected === option.key}
-                  onChange={() => setSelected(option.key)}
-                  className="mt-1"
-                />
-                <span>
-                  <span className={`block ${wire} text-neutral-900`}>{option.key}</span>
-                  <span className="block text-xs text-neutral-500">{option.purpose}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <RadioCards
+          legend="Key"
+          name="change-configuration-key"
+          options={KEY_OPTIONS}
+          selected={selected}
+          onSelect={setSelected}
+          columns={3}
+        />
 
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {spec.expected != null && (
@@ -155,30 +119,12 @@ export const ChangeConfiguration = ({
           </div>
         </dl>
 
-        {spec.editor.kind === 'seconds' ? (
-          <div>
-            <label htmlFor="change-configuration-value" className={fieldLabel}>
-              New value
-            </label>
-            <p className={subtle}>
-              In seconds, {spec.editor.min}–{spec.editor.max}.
-            </p>
-            <input
-              id="change-configuration-value"
-              type="number"
-              inputMode="numeric"
-              min={spec.editor.min}
-              max={spec.editor.max}
-              step={1}
-              className={`${input} mt-1 max-w-36`}
-              value={value}
-              onChange={event => setValue(event.target.value)}
-              aria-invalid={problem != null}
-            />
-          </div>
-        ) : (
-          <MeasurandsEditor value={value} onChange={setValue} />
-        )}
+        <ConfigValueEditor
+          editor={spec.editor}
+          value={value}
+          onChange={setValue}
+          invalid={problem != null}
+        />
 
         <button type="submit" className={buttonPrimary} disabled={!online || problem != null || command.busy}>
           Set

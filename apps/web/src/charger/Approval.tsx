@@ -4,22 +4,30 @@ import { useApproveCharger, useRejectCharger } from '../query/chargers.js'
 import { buttonDanger, buttonPrimary, card, subtle } from '../ui/styles.js'
 
 /**
- * The decision a Pending charger is waiting on.
+ * The decision a charger is waiting on, or the decision already taken.
  *
- * Shown only while it is Pending. An approved charger has nothing to decide,
- * and a rejected one is refused at its next BootNotification rather than
- * waiting on anything.
+ * Approving does **not** make a charger `Accepted`. §4.2.1's `Pending` is
+ * precisely "accepted, still being configured" — a charge point in that state
+ * sends nothing except what the CSMS triggers, which is what the onboarding run
+ * relies on. Only a finished onboarding run moves the row to `Accepted`.
  *
- * Approving says which of two things happened, because they look identical
- * afterwards: configuration ran now, or the charger has yet to call back.
+ * That leaves `needsOnboarding` as the one durable trace of the operator's
+ * decision, so it is read back here. Without it an approved charger reads as
+ * plainly `Pending` on any freshly opened page and is offered for approval
+ * again — which is how CS-EVLINK-00003, a station that never sends a
+ * BootNotification and so can never finish onboarding, came to be approved
+ * twice with nothing on screen to show for either.
+ *
+ * Approving in this session says which of two things happened, because they
+ * look identical afterwards: configuration ran now, or the charger has yet to
+ * call back.
  */
 export const Approval = ({ charger }: { charger: ChargerRecord }) => {
   const approve = useApproveCharger()
   const reject = useRejectCharger()
 
-  // The answer outlives the question. Approving makes the charger Accepted,
-  // which is exactly what hides this panel — so a note that said configuration
-  // had started would be destroyed by the update it was reporting.
+  // The richer of the two answers, and only available in the session that did
+  // the approving: whether the configuration run started immediately.
   if (approve.data != null) {
     return (
       <section aria-label="Approval" className={`p-4 ${card}`}>
@@ -33,6 +41,21 @@ export const Approval = ({ charger }: { charger: ChargerRecord }) => {
   }
 
   if (charger.registrationStatus !== 'Pending') return null
+
+  // Approved already, and waiting on configuration rather than on a person.
+  // Read from the charger the server sent, so it survives a reload.
+  if (charger.needsOnboarding) {
+    return (
+      <section aria-label="Approval" className={`p-4 ${card}`}>
+        <h2 className="text-sm font-medium">Approved, and waiting to be configured</h2>
+        <p className={`mt-1 ${subtle}`}>
+          It stays Pending until its configuration has been written, which is what Pending is
+          for: the charger sends nothing of its own while we are still setting it up. If it
+          never announces itself with a BootNotification, that configuration cannot start.
+        </p>
+      </section>
+    )
+  }
 
   const busy = approve.isPending || reject.isPending
 

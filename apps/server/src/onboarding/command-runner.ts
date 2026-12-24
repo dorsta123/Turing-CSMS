@@ -1,4 +1,4 @@
-import type { CommandStatus } from '@turing/shared'
+import type { CommandResolution } from '@turing/shared'
 
 import type { Db } from '../db/open.js'
 import { commandRepo } from '../db/repo/index.js'
@@ -6,7 +6,7 @@ import { OcppError } from '../ocpp/errors.js'
 import type { Caller } from '../ocpp/outbound.js'
 
 export interface CommandResult {
-  readonly status: Exclude<CommandStatus, 'Pending'>
+  readonly status: CommandResolution
   readonly payload: Record<string, unknown>
   readonly errorCode?: string
   readonly errorDescription?: string
@@ -22,6 +22,14 @@ export interface RunOptions {
    * without waiting for the charger, or for the calls queued ahead of it.
    */
   readonly onQueued?: (commandId: number) => void
+  /**
+   * Dispatch onto a row that already exists instead of opening a new one.
+   *
+   * For a command a person approved: the row was written when it was proposed,
+   * and the id answered then is the one whoever sent it is following. Opening a
+   * second row here would strand that id and show the charger's history twice.
+   */
+  readonly adoptCommandId?: number
 }
 
 export type CommandRunner = (
@@ -86,13 +94,15 @@ export const createCommandRunner = (options: RunnerOptions): CommandRunner => {
     // Opened at queue time, not when the call goes out, and before anything is
     // awaited: the id exists the moment the command does, and a command stuck
     // behind a slow one is visibly Pending rather than invisible.
-    const commandId = commandRepo.openCommand(db, {
-      chargerId,
-      action,
-      requestPayload: payload,
-      onboardingRunId: runOptions.onboardingRunId,
-      at: now(),
-    })
+    const commandId =
+      runOptions.adoptCommandId ??
+      commandRepo.openCommand(db, {
+        chargerId,
+        action,
+        requestPayload: payload,
+        onboardingRunId: runOptions.onboardingRunId,
+        at: now(),
+      })
     runOptions.onQueued?.(commandId)
 
     const run = async (): Promise<CommandResult> => {

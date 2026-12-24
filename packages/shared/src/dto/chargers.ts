@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { HEARTBEAT_INTERVAL_MAX_S, HEARTBEAT_INTERVAL_MIN_S } from './commands.js'
+import { HEARTBEAT_INTERVAL_MAX_S, HEARTBEAT_INTERVAL_MIN_S } from './config-keys.js'
 
 /**
  * An OCPP identity has to survive a URL path segment and a Basic-auth

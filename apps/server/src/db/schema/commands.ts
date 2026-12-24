@@ -41,6 +41,24 @@ export const commands = sqliteTable(
      */
     onboardingRunId: text('onboarding_run_id'),
 
+    /**
+     * Set while a command waits for a human to approve it. An agent proposes;
+     * a person agrees. The gate is here rather than in the agent because a
+     * guardrail the caller can skip is not a guardrail.
+     */
+    approvedAt: text('approved_at'),
+    approvedBy: text('approved_by'),
+
+    /**
+     * When the physical consequence was observed, which is a different thing
+     * from the charger having accepted the call. A charger that says Accepted
+     * and then does nothing leaves this null — a distinct, meaningful state.
+     */
+    fulfilledAt: text('fulfilled_at'),
+
+    /** The transaction this command is about, when it is about one. */
+    ocppTransactionId: integer('ocpp_transaction_id'),
+
     createdAt: text('created_at').notNull().default(nowUtc),
     resolvedAt: text('resolved_at'),
     durationMs: integer('duration_ms'),
