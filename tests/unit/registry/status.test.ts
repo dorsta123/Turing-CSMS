@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { OpenDatabase } from '../../../apps/server/src/db/open.js'
-import { chargerRepo, connectorRepo } from '../../../apps/server/src/db/repo/index.js'
+import {
+  chargerRepo,
+  connectorRepo,
+  transactionRepo,
+} from '../../../apps/server/src/db/repo/index.js'
 import { dispatchFrame } from '../../../apps/server/src/ocpp/dispatch.js'
 import { MessageType } from '../../../apps/server/src/ocpp/frames.js'
 import type { HandlerTable } from '../../../apps/server/src/ocpp/handlers.js'
@@ -215,5 +219,53 @@ describe('a connector the operator never entered', () => {
     await report({ ...AVAILABLE, connectorId: 5 })
     await report({ ...AVAILABLE, connectorId: 1 })
     expect(chargerRepo.findChargerById(opened.db, chargerId)?.connectorCount).toBe(5)
+  })
+})
+
+/**
+ * `Charging` on a connector is the fastest proof a charge is real.
+ *
+ * It is an event rather than a sample, so it lands within a second or two of
+ * the contactor closing, where a MeterValues waits out the charger's own
+ * interval. That is why the session a charge point merely announced is
+ * promoted here and not only by a reading.
+ */
+describe('a connector that reports it is charging', () => {
+  const announce = (connectorId = 1) =>
+    transactionRepo.startTransaction(opened.db, {
+      chargerId,
+      connectorId,
+      idTag: 'TAG-A',
+      meterStart: 1_000,
+      startedAt: NOW,
+      receivedAt: NOW,
+    })
+
+  it('promotes the session that connector announced', async () => {
+    const id = announce(1)
+
+    await report({ connectorId: 1, errorCode: 'NoError', status: 'Charging' })
+
+    expect(transactionRepo.findByOcppId(opened.db, id)?.status).toBe('Active')
+  })
+
+  it('leaves a session on another connector alone', async () => {
+    const id = announce(2)
+
+    await report({ connectorId: 1, errorCode: 'NoError', status: 'Charging' })
+
+    expect(transactionRepo.findByOcppId(opened.db, id)?.status).toBe('Starting')
+  })
+
+  /**
+   * `Preparing` is a cable in a socket, not current flowing. Promoting on it
+   * would restore the very claim this split exists to stop making.
+   */
+  it('does not promote on a status that is not charging', async () => {
+    const id = announce(1)
+
+    await report({ connectorId: 1, errorCode: 'NoError', status: 'Preparing' })
+
+    expect(transactionRepo.findByOcppId(opened.db, id)?.status).toBe('Starting')
   })
 })

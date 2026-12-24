@@ -125,6 +125,39 @@ describe('approving a charger', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
   })
 
+  /**
+   * Approval does not make a charger `Accepted` — §4.2.1's `Pending` is exactly
+   * "accepted, still being configured", and the onboarding run needs it. What
+   * approval does record is `needsOnboarding`, and that is the only durable
+   * trace of the operator's decision. Reading it back is what stops the screen
+   * asking a question it has already been answered.
+   */
+  it('is not offered again once it has been approved and is awaiting configuration', async () => {
+    await openDetail(detailBody({ registrationStatus: 'Pending', needsOnboarding: true }))
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  })
+
+  it('says the decision was made, rather than leaving it reading as Pending', async () => {
+    await openDetail(detailBody({ registrationStatus: 'Pending', needsOnboarding: true }))
+    // Both the badge and the panel say it, which is the point: the status in
+    // the header and the explanation beneath it now agree.
+    expect(screen.getByText('Approved, configuring')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /approved, and waiting to be configured/i })
+    ).toBeInTheDocument()
+  })
+
+  /**
+   * The mutation result is component state and does not survive a reload. A
+   * charger approved an hour ago, on a page opened now, has to read as approved
+   * from what the server says — which is what went wrong on CS-EVLINK-00003,
+   * approved twice because nothing on screen showed the first time.
+   */
+  it('still reads as approved on a freshly opened page', async () => {
+    await openDetail(detailBody({ registrationStatus: 'Pending', needsOnboarding: true }))
+    expect(screen.queryByText(/waiting to be accepted/i)).not.toBeInTheDocument()
+  })
+
   it('posts the approval', async () => {
     const user = userEvent.setup()
     const fetchMock = stubFetch(

@@ -66,4 +66,30 @@ export interface CommandRecord {
   readonly createdAt: string
   readonly resolvedAt: string | null
   readonly durationMs: number | null
+  /** Set when a person agreed to a command that needed agreeing to. */
+  readonly approvedAt: string | null
+  readonly approvedBy: string | null
+  /**
+   * When the physical consequence was seen, which is not the same as the
+   * charger having accepted the call. Accepted-but-never-fulfilled is a real
+   * and meaningful state: the charger agreed, and then nothing happened.
+   */
+  readonly fulfilledAt: string | null
+  readonly ocppTransactionId: number | null
+}
+
+/**
+ * One moment of a charging session, as the meter saw it.
+ *
+ * Drawn from the `meter_readings` view rather than the tall `meter_values`
+ * table: storage keeps every measurand OCPP might send, and this is the pivot
+ * of the two that anything actually charts. A measurand the charger never sent
+ * is null, which is not the same as zero — one is a reading we do not have,
+ * the other is a reading of nothing.
+ */
+export interface MeterReadingRecord {
+  /** The charger's own clock, which is when the meter was read. */
+  readonly sampledAt: string
+  readonly energyWh: number | null
+  readonly powerW: number | null
 }

@@ -142,6 +142,40 @@ describe('a charger joining', () => {
   })
 })
 
+/**
+ * A charger that reopens its socket without re-announcing itself.
+ *
+ * §4.2 asks for a BootNotification when a charge point *starts up*, not on
+ * every socket, so a station that reconnects after a network blip or a CSMS
+ * restart may simply resume talking. Such a charger is connected, is reported
+ * Online, and had until now no command runner at all — every command answered
+ * "is not connected" about a charger plainly on the line.
+ */
+describe('a charger that is talking but has not booted', () => {
+  it('can still be sent a command', async () => {
+    const { authKey } = await createViaApi('CS-1')
+    const charger = await connect('CS-1', authKey)
+    beCooperative(charger)
+
+    // No BootNotification. A StatusNotification is enough to show the socket
+    // is live and the charger is listening.
+    charger.send([2, 'status-1', 'StatusNotification', {
+      connectorId: 1,
+      errorCode: 'NoError',
+      status: 'Available',
+    }])
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/chargers/CS-1/commands',
+      payload: { action: 'GetConfiguration', payload: {} },
+    })
+
+    expect(response.statusCode).toBe(202)
+    await charger.close()
+  })
+})
+
 describe('a charger that boots', () => {
   it('is told it is Pending, and asked back soon', async () => {
     // §4.2.1: with a status other than Accepted, interval is how long to wait

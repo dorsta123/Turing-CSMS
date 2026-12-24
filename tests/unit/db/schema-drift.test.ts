@@ -1,11 +1,15 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-import { migrationsFolder } from '../../../apps/server/src/db/migrate-runner.js'
+import { applyMigrations, migrationsFolder } from '../../../apps/server/src/db/migrate-runner.js'
+import {
+  IN_MEMORY,
+  type OpenDatabase,
+  openDatabase,
+} from '../../../apps/server/src/db/open.js'
 import * as schema from '../../../apps/server/src/db/schema/index.js'
 
 /**
@@ -35,36 +39,89 @@ interface DrizzleKitApi {
 const { generateSQLiteDrizzleJson, generateSQLiteMigration } = requireFromServer(
   'drizzle-kit/api'
 ) as DrizzleKitApi
-
-/** Whitespace and trailing semicolons differ between the two renderings. */
+/** Whitespace, quoting style and trailing semicolons differ between renderings. */
 const normalise = (statement: string): string =>
-  statement.replaceAll(/\s+/g, ' ').replace(/;\s*$/, '').trim()
+  statement
+    .replaceAll(/[`"]/g, '')
+    .replaceAll(/\s+/g, ' ')
+    .replace(/;\s*$/, '')
+    .replace(/^CREATE TABLE IF NOT EXISTS /i, 'CREATE TABLE ')
+    .trim()
 
-const fromSchema = async (): Promise<string[]> => {
+/** The DDL drizzle would emit for the TypeScript schema, from nothing. */
+const schemaStatements = async (): Promise<string[]> => {
   const empty = await generateSQLiteDrizzleJson({})
   const current = await generateSQLiteDrizzleJson({ ...schema })
-  return (await generateSQLiteMigration(empty, current)).map(normalise).sort()
+  return await generateSQLiteMigration(empty, current)
 }
 
-const fromMigrations = async (): Promise<string[]> => {
-  const files = (await readdir(migrationsFolder)).filter(f => f.endsWith('.sql')).sort()
-  const statements: string[] = []
-  for (const file of files) {
-    const text = await readFile(join(migrationsFolder, file), 'utf8')
-    statements.push(...text.split('--> statement-breakpoint').map(normalise).filter(s => s !== ''))
+/**
+ * What a database looks like once something has been applied to it.
+ *
+ * Comparing end state rather than the statements themselves, because the two
+ * routes legitimately differ in how they get there: SQLite cannot add a column
+ * to a table that has CHECK constraints, so drizzle-kit rewrites the table —
+ * create, copy, drop, rename — and a sequence like that can never read the
+ * same as a single CREATE TABLE. The question worth asking is whether the two
+ * arrive at the same schema, not whether they took the same path.
+ */
+const shapeOf = (apply: (opened: OpenDatabase) => void): string[] => {
+  const opened = openDatabase(IN_MEMORY)
+  try {
+    apply(opened)
+    return opened.sqlite
+      .prepare(
+        `select sql from sqlite_master
+         where sql is not null
+           and type in ('table', 'index')
+           and name not like 'sqlite_%'
+           and name not like '__drizzle%'`
+      )
+      .all()
+      .map(row => normalise((row as { sql: string }).sql))
+      .sort()
+  } finally {
+    opened.close()
   }
-  return statements.sort()
+}
+
+const fromMigrations = (): string[] => shapeOf(opened => applyMigrations(opened.db))
+
+const fromSchema = async (): Promise<string[]> => {
+  const statements = await schemaStatements()
+  return shapeOf(opened => {
+    for (const statement of statements) {
+      opened.sqlite.exec(statement)
+    }
+  })
 }
 
 describe('the committed migrations match the schema', () => {
   it('has at least one migration to compare against', async () => {
-    expect((await fromMigrations()).length).toBeGreaterThan(0)
+    expect((await readdir(migrationsFolder)).filter(f => f.endsWith('.sql'))).not.toHaveLength(0)
   })
 
   it('creates exactly the tables and constraints the schema declares', async () => {
     // If this fails, run `pnpm --filter @turing/server db:generate` and commit
     // the new migration — the schema changed and no database knows about it.
-    expect(await fromMigrations()).toEqual(await fromSchema())
+    expect(fromMigrations()).toEqual(await fromSchema())
+  })
+
+  it('creates the views the migrations declare by hand', () => {
+    // drizzle-kit does not generate views, so meter_readings exists only in the
+    // committed .sql and is excluded from the comparison above. It still has to
+    // be there, or every chart and agent query over readings breaks.
+    const opened = openDatabase(IN_MEMORY)
+    try {
+      applyMigrations(opened.db)
+      const views = opened.sqlite
+        .prepare("select name from sqlite_master where type = 'view'")
+        .all()
+        .map(row => (row as { name: string }).name)
+      expect(views).toContain('meter_readings')
+    } finally {
+      opened.close()
+    }
   })
 })
 
@@ -72,19 +129,23 @@ describe('the status vocabularies reach the database', () => {
   // These assert on the generated DDL rather than the file, so they fail if
   // the CHECK constraints stop being generated from the shared arrays.
   it('constrains every status column with literal values, not placeholders', async () => {
-    const ddl = (await fromSchema()).join('\n')
+    const ddl = (await schemaStatements()).join('\n')
     expect(ddl).toContain("'Pending', 'Accepted', 'Rejected'")
     expect(ddl).toContain("'NeverSeen', 'Online', 'Offline'")
     expect(ddl).toContain("'Available', 'Preparing', 'Charging'")
-    expect(ddl).toContain("'Pending', 'Accepted', 'Rejected', 'TimedOut', 'Error'")
+    expect(ddl).toContain("'Active', 'Completed', 'Orphaned'")
+    expect(ddl).toContain(
+      "'Pending', 'PendingApproval', 'Accepted', 'Rejected', 'TimedOut', 'Fulfilled', 'Error'"
+    )
     // A bound parameter renders as `?` in DDL and SQLite rejects it inside a
     // CHECK, so a single one of these would make the migration unappliable.
     expect(ddl).not.toContain('CHECK("chargers"."registration_status" in (?')
   })
 
   it('cascades every child table from its charger', async () => {
-    const ddl = await fromSchema()
+    const ddl = await schemaStatements()
     const cascading = ddl.filter(s => s.includes('ON DELETE cascade'))
-    expect(cascading).toHaveLength(3)
+    // connectors, charger_config_keys, commands, transactions, meter_values.
+    expect(cascading).toHaveLength(5)
   })
 })

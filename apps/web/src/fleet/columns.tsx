@@ -37,10 +37,18 @@ export const fleetColumns = (now: Date) => [
     ),
   }),
 
-  column.accessor(row => row.charger.registrationStatus, {
+  column.accessor(row => row.charger, {
     id: 'registration',
     header: 'Registration',
-    cell: info => <RegistrationBadge status={info.getValue()} />,
+    // The whole charger rather than its status alone: an approved charger is
+    // still Pending until its configuration lands, and `needsOnboarding` is
+    // the only thing that tells the two apart.
+    cell: info => (
+      <RegistrationBadge
+        status={info.getValue().registrationStatus}
+        awaitingConfiguration={info.getValue().needsOnboarding}
+      />
+    ),
   }),
 
   column.accessor(row => row.charger.connectionStatus, {

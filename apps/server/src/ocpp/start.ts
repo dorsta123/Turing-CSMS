@@ -23,12 +23,22 @@ export interface OcppServerOptions extends CoreHandlerOptions {
    * as touching last_seen_at attaches without the session knowing about it.
    */
   readonly logFor?: (connection: Connection, log: WireLogger) => WireLogger
-  readonly onConnect?: (connection: Connection) => void
+  /**
+   * Called as soon as a charger's socket is accepted, with a way to ask it
+   * things.
+   *
+   * `ask` is handed over here rather than only on boot because §4.2 asks for a
+   * BootNotification when a charge point *starts up*, not on every socket: one
+   * that reconnects after a blip may simply resume talking, and withholding
+   * `ask` until a boot that never comes leaves it connected and unreachable.
+   */
+  readonly onConnect?: (connection: Connection, ask: Caller) => void
   readonly onDisconnect?: (connection: Connection, code: number, reason: string) => void
   /**
-   * Called once a BootNotification has been answered, with a way to ask this
-   * charger things. Nothing outbound happens before that answer: a charge
-   * point is only ready to be asked anything once it has had one.
+   * Called once a BootNotification has been answered, with the same way to ask
+   * this charger things that `onConnect` was given. A boot is what tells us
+   * who the charger is and whether it is accepted, so anything that depends on
+   * knowing that belongs here rather than on connect.
    */
   readonly onBooted?: (connection: Connection, ask: Caller) => void
 }
@@ -58,7 +68,7 @@ export const startOcppServer = async (options: OcppServerOptions = {}): Promise<
 
       // Before the session is attached, so that the first frame a charger
       // sends already finds its charger marked online.
-      options.onConnect?.(connection)
+      options.onConnect?.(connection, ask)
 
       attachSession(connection, {
         handlers,

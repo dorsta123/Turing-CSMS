@@ -1,7 +1,7 @@
 import type { ConnectorStatus } from '@turing/shared'
 
 import type { Db } from '../db/open.js'
-import { chargerRepo, connectorRepo } from '../db/repo/index.js'
+import { chargerRepo, connectorRepo, transactionRepo } from '../db/repo/index.js'
 import type { Handler, HandlerContext } from '../ocpp/handlers.js'
 import { checkSkew, readReportedTime, type SkewReporter } from './clock-skew.js'
 
@@ -72,6 +72,19 @@ export const registryStatusHandler = (options: StatusOptions): Handler => {
       reportedAt,
       receivedAt: received,
     })
+
+    // §4.9's `Charging` is the charge point saying power is flowing, which is
+    // exactly the evidence a merely-announced session is waiting for. Done
+    // before the status is announced so anything listening already sees the
+    // promoted session.
+    if (payload.status === 'Charging') {
+      const live = transactionRepo.findActiveOnConnector(
+        db,
+        context.connection.chargerId,
+        connectorNumber
+      )
+      if (live != null) transactionRepo.confirmTransaction(db, live.ocppTransactionId)
+    }
 
     onStatus?.({
       chargerId: context.connection.chargerId,

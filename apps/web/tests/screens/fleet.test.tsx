@@ -35,6 +35,14 @@ const openFleet = async () => {
   return rendered
 }
 
+/** The fleet as given, for a test that cares about one charger's own state. */
+const openFleetOf = async (chargers: Parameters<typeof aFleet>[0]) => {
+  stubFetch(jsonResponse(aFleet(chargers)))
+  const rendered = renderAt('/', { stream: fakeEventSource() })
+  await screen.findByRole('link', { name: chargers[0]?.identity ?? '' })
+  return rendered
+}
+
 const rowFor = (identity: string): HTMLElement => {
   const cell = screen.getByRole('link', { name: identity })
   const row = cell.closest('tr')
@@ -203,5 +211,37 @@ describe('staying live', () => {
 
     await waitFor(() => expect(within(rowFor('CS-ALPHA')).getByText('Offline')).toBeInTheDocument())
     expect(within(rowFor('CS-ALPHA')).getByLabelText('Connector 1: Charging')).toBeInTheDocument()
+  })
+})
+
+/**
+ * The fleet table is where "still showing Pending" was actually seen.
+ *
+ * `Pending` on its own reads as "nobody has decided yet", which is wrong for a
+ * charger somebody approved. The row has to distinguish a charger waiting on a
+ * person from one waiting on its own configuration.
+ */
+describe('a charger that has been approved but not yet configured', () => {
+  it('does not read as though it were still waiting on a decision', async () => {
+    await openFleetOf([
+      aCharger({
+        id: 9,
+        identity: 'CS-APPROVED',
+        registrationStatus: 'Pending',
+        needsOnboarding: true,
+      }),
+    ])
+
+    const row = rowFor('CS-APPROVED')
+    expect(within(row).queryByText('Pending')).not.toBeInTheDocument()
+    expect(within(row).getByText('Approved, configuring')).toBeInTheDocument()
+  })
+
+  it('still reads as Pending when nobody has decided', async () => {
+    await openFleetOf([
+      aCharger({ id: 10, identity: 'CS-UNDECIDED', registrationStatus: 'Pending' }),
+    ])
+
+    expect(within(rowFor('CS-UNDECIDED')).getByText('Pending')).toBeInTheDocument()
   })
 })

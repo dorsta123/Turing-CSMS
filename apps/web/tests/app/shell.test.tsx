@@ -22,6 +22,7 @@ describe('the shell', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual([
       'Fleet',
+      'Sessions',
       'Settings',
     ])
   })

@@ -6,6 +6,7 @@ import { ChargerOverview } from '../screens/ChargerOverview.js'
 import { Fleet } from '../screens/Fleet.js'
 import { NewCharger } from '../screens/NewCharger.js'
 import { NotFound } from '../screens/NotFound.js'
+import { Sessions } from '../screens/Sessions.js'
 import { Settings } from '../screens/Settings.js'
 import { Layout } from './Layout.js'
 
@@ -44,6 +45,7 @@ export const routes: RouteObject[] = [
           { path: 'commands', element: <ChargerCommands /> },
         ],
       },
+      { path: 'sessions', element: <Sessions /> },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <NotFound /> },
     ],

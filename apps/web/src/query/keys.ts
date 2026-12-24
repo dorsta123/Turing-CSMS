@@ -11,5 +11,8 @@ export const queryKeys = {
   chargers: ['chargers'] as const,
   chargerList: ['chargers', 'list'] as const,
   charger: (identity: string) => ['chargers', 'detail', identity] as const,
+  sessions: ['sessions'] as const,
+  sessionList: ['sessions', 'list'] as const,
+  session: (id: number) => ['sessions', 'detail', id] as const,
   settings: ['settings'] as const,
 }

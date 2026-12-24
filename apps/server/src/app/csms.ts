@@ -87,7 +87,13 @@ export const startCsms = async (options: CsmsOptions): Promise<Csms> => {
         chargerId: connection.chargerId,
         log: publishFrames({ bus, now, framesPerSecond }, wire),
       }),
-    onConnect: connection => {
+    onConnect: (connection, ask) => {
+      // Attached on the socket rather than on the boot. A charge point sends a
+      // BootNotification when it starts up, not every time it reconnects, so a
+      // station that comes back after a blip or a CSMS restart may never send
+      // another one — and was, until now, reported Online while every command
+      // to it answered "is not connected".
+      onboarding.attach(connection, ask)
       here.onConnect(connection)
       publisher.chargerConnected(connection.chargerId, connection.identity)
     },
@@ -97,9 +103,10 @@ export const startCsms = async (options: CsmsOptions): Promise<Csms> => {
       publisher.chargerDisconnected(connection.chargerId, connection.identity, 'socket')
     },
     onBooted: (connection, ask) => {
-      // Attached here rather than on connect: `ask` is only useful once the
-      // charger has been answered, and a charger that never boots has nothing
-      // worth asking anyway.
+      // Still attached here as well, and deliberately: a charger may send a
+      // second BootNotification on a socket it already had a runner on, and
+      // `attach` keeps the existing one rather than opening a second queue
+      // beside calls still waiting in the first.
       onboarding.attach(connection, ask)
       onboarding.onBooted(connection)
     },

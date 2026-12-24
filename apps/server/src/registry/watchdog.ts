@@ -3,6 +3,7 @@ import type { ChargerRecord } from '@turing/shared'
 import type { Db } from '../db/open.js'
 import { chargerRepo } from '../db/repo/index.js'
 import { hasGoneQuiet } from './silence.js'
+import { sweepForUnproven } from './unproven.js'
 
 /** How often the fleet is swept. */
 export const SWEEP_EVERY_MS = 15_000
@@ -13,6 +14,8 @@ export interface WatchdogOptions {
   readonly sweepEveryMs?: number
   /** Called once per charger that has just been presumed gone. */
   readonly onWentOffline?: (charger: ChargerRecord) => void
+  /** Called once per announced charge just given up on. */
+  readonly onAbandoned?: (ocppTransactionId: number) => void
 }
 
 export interface Watchdog {
@@ -65,7 +68,14 @@ export const startWatchdog = (options: WatchdogOptions): Watchdog => {
 
   chargerRepo.markAllOffline(options.db)
 
-  const sweep = (): ChargerRecord[] => sweepForSilence(options, now())
+  const sweep = (): ChargerRecord[] => {
+    const at = now()
+    // Both sweeps read silence as an answer, so they share one interval. The
+    // unproven pass runs first: a charge given up on should not also be
+    // reported as belonging to a charger we are about to call Offline.
+    sweepForUnproven({ db: options.db, onAbandoned: options.onAbandoned }, at)
+    return sweepForSilence(options, at)
+  }
   const timer = setInterval(sweep, sweepEveryMs)
   // Nothing should be kept alive merely by the watchdog: the listening socket
   // is what holds the process open, and when that closes this should not be

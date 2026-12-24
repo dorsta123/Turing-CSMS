@@ -45,6 +45,18 @@ export const applyCommandEffects = (
   // accepted is not that message having arrived (§5.4).
   if (command.action === 'TriggerMessage') return
 
+  // The same reasoning, and it is the whole point of the two-stage status: a
+  // charger accepting a remote start or stop is not a transaction having
+  // started or ended. Our state moves when the charger says so, in its own
+  // StartTransaction or StopTransaction. Writing anything here would record an
+  // intention as though it were an outcome.
+  if (
+    command.action === 'RemoteStartTransaction' ||
+    command.action === 'RemoteStopTransaction'
+  ) {
+    return
+  }
+
   // ChangeConfiguration: `Accepted` exactly, not the runner's broader outcome,
   // which counts RebootRequired and NotSupported as answers rather than
   // refusals.

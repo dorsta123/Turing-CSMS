@@ -22,7 +22,10 @@ const unknown = <span className="text-neutral-400">unknown</span>
 export const Header = ({ charger }: { charger: ChargerRecord }) => (
   <header className="flex flex-wrap items-center gap-3">
     <h1 className={`${pageTitle} ${wire}`}>{charger.identity}</h1>
-    <RegistrationBadge status={charger.registrationStatus} />
+    <RegistrationBadge
+      status={charger.registrationStatus}
+      awaitingConfiguration={charger.needsOnboarding}
+    />
     <ConnectionBadge status={charger.connectionStatus} />
     {charger.needsOnboarding && (
       <span className="text-xs font-medium text-amber-800">needs onboarding again</span>
